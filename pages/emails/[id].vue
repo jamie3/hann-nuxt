@@ -135,10 +135,14 @@
           class="bg-white shadow-sm rounded-lg p-6 lg:col-span-2"
         >
           <h2 class="text-lg font-semibold text-gray-900 mb-4">Email Content</h2>
-          <div
-            class="prose max-w-none border border-gray-200 rounded-lg p-4"
-            v-html="data.email.email_content"
-          ></div>
+          <!-- Rendered in a fully sandboxed iframe: no scripts, and isolated from
+               the app's origin, cookies and styles. -->
+          <iframe
+            :srcdoc="data.email.email_content"
+            title="Email content"
+            sandbox=""
+            class="w-full h-[32rem] border border-gray-200 rounded-lg bg-white"
+          ></iframe>
         </div>
 
         <!-- Metadata -->

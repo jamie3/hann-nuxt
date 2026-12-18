@@ -3,6 +3,21 @@ import type { UserRow } from '../repository/user-repository';
 import type { User, NewUser } from '../types/user-types';
 import bcrypt from 'bcrypt';
 
+/**
+ * Error carrying an HTTP status; the API error handler passes 4xx messages
+ * through to the client unchanged.
+ */
+function httpError(statusCode: number, message: string): Error & { statusCode: number } {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+// Hash used to equalize timing when the username doesn't exist
+let dummyHashPromise: Promise<string> | null = null;
+function getDummyHash(): Promise<string> {
+  dummyHashPromise ??= bcrypt.hash('timing-equalization-dummy-password', 10);
+  return dummyHashPromise;
+}
+
 export class UserService {
   private userRepository: UserRepository;
 
@@ -29,47 +44,48 @@ export class UserService {
     };
   }
 
+  /**
+   * Verify a username/password pair.
+   *
+   * Returns null for any failed attempt (unknown user or wrong password) so
+   * callers respond identically and usernames can't be enumerated. A bcrypt
+   * comparison runs even for unknown users so response timing doesn't leak
+   * whether the account exists. Locked/disabled status is only revealed once
+   * the correct password has been supplied.
+   */
   async authenticateUser(username: string, password: string): Promise<User | null> {
     const userRow = await this.userRepository.findByUsername(username);
 
     if (!userRow) {
+      await bcrypt.compare(password, await getDummyHash());
       return null;
-    }
-
-    // Check if user is locked
-    if (userRow.locked) {
-      throw new Error(
-        'Account is locked due to too many failed login attempts. Please contact an administrator.'
-      );
-    }
-
-    // Check if user is disabled
-    if (userRow.disabled) {
-      throw new Error('Account is disabled. Please contact an administrator.');
     }
 
     const isValidPassword = await bcrypt.compare(password, userRow.password);
 
     if (!isValidPassword) {
-      // Increment failed login attempts
-      const newFailedAttempts = (userRow.failed_login_attempts ?? 0) + 1;
-
-      // Lock account if 5 or more failed attempts
-      if (newFailedAttempts >= 5) {
+      // Don't keep counting against accounts that are already locked/disabled
+      if (!userRow.locked && !userRow.disabled) {
+        const newFailedAttempts = (userRow.failed_login_attempts ?? 0) + 1;
         await this.userRepository.update(userRow.id, {
           failed_login_attempts: newFailedAttempts,
-          locked: true,
-        });
-        throw new Error(
-          'Account has been locked due to too many failed login attempts. Please contact an administrator.'
-        );
-      } else {
-        await this.userRepository.update(userRow.id, {
-          failed_login_attempts: newFailedAttempts,
+          // Lock account after 5 consecutive failed attempts
+          ...(newFailedAttempts >= 5 ? { locked: true } : {}),
         });
       }
 
       return null;
+    }
+
+    if (userRow.locked) {
+      throw httpError(
+        403,
+        'Account is locked due to too many failed login attempts. Please contact an administrator.'
+      );
+    }
+
+    if (userRow.disabled) {
+      throw httpError(403, 'Account is disabled. Please contact an administrator.');
     }
 
     // Successful login - reset failed attempts and update last login

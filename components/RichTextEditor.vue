@@ -113,9 +113,13 @@ const editable = ref<HTMLElement | null>(null);
 // Push the model into the contenteditable when it differs (e.g. initial load,
 // external change, or after editing the raw HTML). Avoid clobbering the user's
 // cursor while they're actively typing in the editor.
+// The model can contain untrusted HTML (e.g. rendered from referral data), so
+// it is sanitized before being written into the live DOM.
 const syncFromModel = () => {
-  if (editable.value && editable.value.innerHTML !== (props.modelValue || '')) {
-    editable.value.innerHTML = props.modelValue || '';
+  if (!editable.value) return;
+  const safeHtml = sanitizeHtml(props.modelValue);
+  if (editable.value.innerHTML !== safeHtml) {
+    editable.value.innerHTML = safeHtml;
   }
 };
 

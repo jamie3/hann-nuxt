@@ -21,10 +21,17 @@ export default defineEventHandler(async (event) => {
   }
 
   // Set response headers for file download
+  // The stored file name and MIME type come from the uploader: sanitize the
+  // name for the header and stop browsers from sniffing/rendering the content.
+  const asciiName = file.file_name.replace(/[^\x20-\x7E]|["\\]/g, '_') || 'download';
+  const encodedName = encodeURIComponent(file.file_name);
+
   setResponseHeaders(event, {
-    'Content-Type': file.mime_type,
-    'Content-Disposition': `attachment; filename="${file.file_name}"`,
+    'Content-Type': file.mime_type || 'application/octet-stream',
+    'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodedName}`,
     'Content-Length': file.file_size.toString(),
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
   });
 
   return file.file_data;

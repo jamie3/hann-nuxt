@@ -106,6 +106,13 @@ See [SERVER_ARCHITECTURE.md](SERVER_ARCHITECTURE.md) for the backend layering, a
 The application is hosted on [DigitalOcean](https://www.digitalocean.com). Access the
 DigitalOcean account by signing in with Google using `jamie@hannpsychologicalservices.com`.
 
+Security-related environment variables:
+
+- `POSTMARK_WEBHOOK_API_KEY` — required; Postmark webhooks are rejected when unset.
+- `TRUSTED_PROXY_HOPS` — number of reverse proxies in front of the app that append to
+  `X-Forwarded-For` (default `1`, e.g. the DigitalOcean load balancer). Used to determine
+  the real client IP for rate limiting. Set to `0` if the app is exposed directly.
+
 Build and preview locally:
 
 ```bash

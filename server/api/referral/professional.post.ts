@@ -1,20 +1,15 @@
 import { getReferralService } from '../../service';
+import { rateLimit } from '../../utils/rate-limiter';
+import { requireTurnstile } from '../../utils/turnstile';
 import type { NewReferral } from '../../types/referral-types';
 
 export default defineEventHandler(async (event) => {
+  // Public, unauthenticated endpoint that sends emails: limit per IP
+  rateLimit(event, { max: 10, windowMs: 15 * 60 * 1000, keyPrefix: 'referral-professional' });
+
   const body = await readBody(event);
 
-  // Verify Turnstile token if provided
-  if (body.turnstileToken) {
-    const { success } = await verifyTurnstileToken(body.turnstileToken);
-
-    if (!success) {
-      throw createError({
-        statusCode: 400,
-        message: 'Failed to verify CAPTCHA. Please try again.',
-      });
-    }
-  }
+  await requireTurnstile(body?.turnstileToken);
 
   // Validate required fields for professional referral
   if (

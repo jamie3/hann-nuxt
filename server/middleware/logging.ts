@@ -1,18 +1,13 @@
 import { logger } from '../lib/logger';
+import { getClientIp } from '../utils/client-ip';
 
 export default defineEventHandler((event) => {
   const startTime = Date.now();
   const method = event.node.req.method;
   const url = event.node.req.url;
 
-  // Get client IP address (considering proxies)
-  const forwardedFor = event.node.req.headers['x-forwarded-for'];
-  const realIp = event.node.req.headers['x-real-ip'];
-  const sourceIp =
-    (typeof forwardedFor === 'string' ? forwardedFor.split(',')[0] : null) ||
-    (typeof realIp === 'string' ? realIp : null) ||
-    event.node.req.socket.remoteAddress ||
-    'unknown';
+  // Client IP (only trusts X-Forwarded-For entries added by our own proxy)
+  const sourceIp = getClientIp(event);
 
   // Log incoming request
   logger.info('Incoming request', {
