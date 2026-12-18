@@ -35,19 +35,19 @@ cp .env.example .env
 
 Key environment variables (see `nuxt.config.ts` for defaults):
 
-| Variable | Description |
-| --- | --- |
-| `DATABASE_HOST` / `DATABASE_PORT` / `DATABASE_USER` / `DATABASE_PASSWORD` / `DATABASE_NAME` | PostgreSQL connection |
-| `DATABASE_CA_CERTIFICATE` | Optional CA cert for TLS database connections |
-| `NUXT_SESSION_PASSWORD` | Secret used by nuxt-auth-utils to seal sessions (min 32 chars) |
-| `NUXT_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY` | Cloudflare Turnstile keys |
-| `NUXT_TURNSTILE_ENABLED` | Set to `false` to disable Turnstile locally |
-| `NUXT_PUBLIC_BASE_URL` | Public base URL of the app |
-| `NUXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Maps API key (see [GOOGLE_MAPS_SETUP.md](GOOGLE_MAPS_SETUP.md)) |
-| `POSTMARK_SERVER_API_TOKEN` | Postmark server token (email sending is disabled if unset) |
-| `POSTMARK_WEBHOOK_API_KEY` | Key used to authenticate inbound Postmark webhooks |
-| `EMAIL_FROM` / `EMAIL_TO` | Default sender / recipient addresses for transactional email |
-| `ENCRYPTION_KEY` | Key for encrypting sensitive data at rest |
+| Variable                                                                                    | Description                                                            |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `DATABASE_HOST` / `DATABASE_PORT` / `DATABASE_USER` / `DATABASE_PASSWORD` / `DATABASE_NAME` | PostgreSQL connection                                                  |
+| `DATABASE_CA_CERTIFICATE`                                                                   | Optional CA cert for TLS database connections                          |
+| `NUXT_SESSION_PASSWORD`                                                                     | Secret used by nuxt-auth-utils to seal sessions (min 32 chars)         |
+| `NUXT_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY`                                     | Cloudflare Turnstile keys                                              |
+| `NUXT_TURNSTILE_ENABLED`                                                                    | Set to `false` to disable Turnstile locally                            |
+| `NUXT_PUBLIC_BASE_URL`                                                                      | Public base URL of the app                                             |
+| `NUXT_PUBLIC_GOOGLE_MAPS_API_KEY`                                                           | Google Maps API key (see [GOOGLE_MAPS_SETUP.md](GOOGLE_MAPS_SETUP.md)) |
+| `POSTMARK_SERVER_API_TOKEN`                                                                 | Postmark server token (email sending is disabled if unset)             |
+| `POSTMARK_WEBHOOK_API_KEY`                                                                  | Key used to authenticate inbound Postmark webhooks                     |
+| `EMAIL_FROM` / `EMAIL_TO`                                                                   | Default sender / recipient addresses for transactional email           |
+| `ENCRYPTION_KEY`                                                                            | Key for encrypting sensitive data at rest                              |
 
 Run database migrations and create an initial user:
 
@@ -68,22 +68,22 @@ pnpm dev
 
 ## Scripts
 
-| Command | Description |
-| --- | --- |
-| `pnpm dev` | Start the development server |
-| `pnpm build` | Build for production |
-| `pnpm preview` | Preview the production build locally |
-| `pnpm generate` | Generate a static build |
-| `pnpm test` | Run the test suite (watch mode) |
-| `pnpm test:run` | Run tests once |
-| `pnpm test:ui` | Run tests with the Vitest UI |
-| `pnpm lint` / `pnpm lint:fix` | Lint with ESLint |
-| `pnpm format` | Format with Prettier |
-| `pnpm db:migrate` / `pnpm db:migrate:down` | Run / roll back database migrations |
-| `pnpm db:types` | Generate Kysely types from the database schema |
-| `pnpm db:import-mysql` | Import data from a legacy MySQL database |
-| `pnpm create-user` | Create an application user |
-| `pnpm change-password` | Change a user's password |
+| Command                                    | Description                                    |
+| ------------------------------------------ | ---------------------------------------------- |
+| `pnpm dev`                                 | Start the development server                   |
+| `pnpm build`                               | Build for production                           |
+| `pnpm preview`                             | Preview the production build locally           |
+| `pnpm generate`                            | Generate a static build                        |
+| `pnpm test`                                | Run the test suite (watch mode)                |
+| `pnpm test:run`                            | Run tests once                                 |
+| `pnpm test:ui`                             | Run tests with the Vitest UI                   |
+| `pnpm lint` / `pnpm lint:fix`              | Lint with ESLint                               |
+| `pnpm format`                              | Format with Prettier                           |
+| `pnpm db:migrate` / `pnpm db:migrate:down` | Run / roll back database migrations            |
+| `pnpm db:types`                            | Generate Kysely types from the database schema |
+| `pnpm db:import-mysql`                     | Import data from a legacy MySQL database       |
+| `pnpm create-user`                         | Create an application user                     |
+| `pnpm change-password`                     | Change a user's password                       |
 
 ## Project structure
 
@@ -111,7 +111,43 @@ Security-related environment variables:
 - `POSTMARK_WEBHOOK_API_KEY` — required; Postmark webhooks are rejected when unset.
 - `TRUSTED_PROXY_HOPS` — number of reverse proxies in front of the app that append to
   `X-Forwarded-For` (default `1`, e.g. the DigitalOcean load balancer). Used to determine
-  the real client IP for rate limiting. Set to `0` if the app is exposed directly.
+  the real client IP for rate limiting. Set to `0` if the app is exposed directly. With
+  Cloudflare in front of the load balancer this is `2` (Cloudflare + load balancer).
+- `CLOUDFLARE_ORIGIN_SECRET` — when set, every request except `GET /api/health` must carry
+  this value in an `X-Origin-Secret` header, or it gets a 403 (see below). Unset = off.
+- `NUXT_PUBLIC_BASE_URL` — used to build password reset links in emails.
+
+### Cloudflare-only origin
+
+Requests that reach the server without going through Cloudflare skip its WAF, DDoS
+protection and Turnstile. To refuse them:
+
+1. Generate a secret: `openssl rand -hex 32`.
+2. In Cloudflare: **Rules → Transform Rules → Modify Request Header** → create a rule for
+   all incoming requests to the app's hostname that **sets** the static header
+   `X-Origin-Secret` to the secret.
+3. Set `CLOUDFLARE_ORIGIN_SECRET` to the same value in the app's environment and
+   redeploy. Check the site still loads through Cloudflare, and that requests sent
+   straight to the load balancer get a 403.
+
+Also restrict the DigitalOcean load balancer/droplet firewall to
+[Cloudflare's IP ranges](https://www.cloudflare.com/ips/) for defense in depth. To rotate
+the secret, set `CLOUDFLARE_ORIGIN_SECRET` to `old,new`, switch Cloudflare to the new
+value, then remove the old one.
+
+### Accounts and sessions
+
+- Users created from Settings get a temporary password and must choose their own at
+  first login. Admins can set a temporary password for another user from Settings; users
+  change their own from their profile (current password required).
+- "Forgot password" on the login page emails a single-use link valid for 1 hour (sent via
+  Postmark to the user's email address).
+- Changing a password, disabling a user or changing their roles signs that user out
+  everywhere. Each session stores the user's `session_version`, which is checked on every
+  API request. Deploying migration 028 signs everyone out once.
+- Roles are granted from Settings → Edit user. The available roles are listed in
+  `types/roles.ts`. An admin can't remove their own admin role or disable themselves, and
+  the last active admin can't be removed or disabled.
 
 Build and preview locally:
 

@@ -1,69 +1,44 @@
+import { z } from 'zod';
 import { getUserService } from '~/server/service';
-import { hash } from 'bcrypt';
 import { requireAdmin } from '~/server/utils/require-admin';
+import { withErrorHandler } from '~/server/utils/error-handler';
+import { logger } from '~/server/lib/logger';
+import { passwordSchema } from '~/utils/passwordPolicy';
 
-export default defineEventHandler(async (event) => {
-  await requireAdmin(event);
+const bodySchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(255),
+  username: z.string().trim().min(3, 'Username must be at least 3 characters').max(255),
+  email: z.email('Invalid email address').max(255),
+  // Temporary password: the user must change it at first login
+  password: passwordSchema,
+});
 
-  try {
-    const body = await readBody(event);
-    const { name, username, email, password } = body;
+export default defineEventHandler(
+  withErrorHandler(async (event) => {
+    const admin = await requireAdmin(event);
 
-    // Validate required fields
-    if (!name || !username || !email || !password) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Name, username, email, and password are required',
-      });
+    const parsed = bodySchema.safeParse(await readBody(event));
+    if (!parsed.success) {
+      throw createError({ statusCode: 400, message: parsed.error.issues[0].message });
     }
 
-    // Validate password length
-    if (password.length < 8) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Password must be at least 8 characters',
-      });
-    }
+    try {
+      // The service hashes the password; hashing it here as well (as this
+      // route used to) stored a hash of a hash, so new users couldn't log in.
+      const user = await getUserService().createUser(parsed.data, { mustChangePassword: true });
 
-    const userService = getUserService();
+      logger.info('User created', { userId: user.id, by: admin.id });
 
-    // Hash password
-    const hashedPassword = await hash(password, 10);
-
-    // Create user
-    const user = await userService.createUser({
-      name,
-      username,
-      email,
-      password: hashedPassword,
-    });
-
-    return {
-      success: true,
-      message: 'User created successfully',
-      user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        email: user.email,
-      },
-    };
-  } catch (error: any) {
-    if (error.statusCode) {
+      return {
+        success: true,
+        message: 'User created successfully',
+        user: { id: user.id, username: user.username, name: user.name, email: user.email },
+      };
+    } catch (error: any) {
+      if (error?.code === '23505') {
+        throw createError({ statusCode: 409, message: 'Username or email already exists' });
+      }
       throw error;
     }
-
-    // Check for unique constraint violations
-    if (error.message?.includes('unique') || error.code === '23505') {
-      throw createError({
-        statusCode: 409,
-        statusMessage: 'Username or email already exists',
-      });
-    }
-
-    throw createError({
-      statusCode: 500,
-      statusMessage: error.message || 'Failed to create user',
-    });
-  }
-});
+  }, 'Create user')
+);

@@ -192,9 +192,17 @@
                 >
                   Active
                 </span>
+                <span
+                  v-if="user.must_change_password"
+                  class="ml-1 px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-amber-100 text-amber-800"
+                  title="Using a temporary password"
+                >
+                  Temp password
+                </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <button
+                  v-if="user.id !== currentUserId"
                   @click="toggleUserDisabled(user)"
                   :disabled="togglingUserId === user.id"
                   class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -276,7 +284,10 @@ const userToUnlock = ref<User | null>(null);
 const togglingUserId = ref<string | null>(null);
 
 // Use the useUsers composable
-const { users, loading, error, getUsers } = useUsers();
+const { users, loading, error, getUsers, toggleDisabled } = useUsers();
+
+const { user: sessionUser } = useUserSession();
+const currentUserId = computed(() => sessionUser.value?.id);
 
 // Fetch users immediately
 await getUsers();
@@ -321,9 +332,14 @@ const toggleUserDisabled = async (user: User) => {
   togglingUserId.value = user.id;
 
   try {
-    await $fetch(`/api/users/${user.id}/toggle-disabled`, {
-      method: 'POST',
-    });
+    if (
+      !user.disabled &&
+      !confirm(`Disable ${user.name || user.username}? They will be signed out immediately.`)
+    ) {
+      return;
+    }
+
+    await toggleDisabled(user.id);
 
     // Refresh the users list to show updated status
     await getUsers();

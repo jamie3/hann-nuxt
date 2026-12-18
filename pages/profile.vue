@@ -111,69 +111,15 @@
         <!-- Change Password Card -->
         <div class="bg-white shadow-sm rounded-lg p-6">
           <h2 class="text-lg font-semibold text-gray-900 mb-4">Change Password</h2>
-          <form @submit.prevent="handlePasswordSubmit">
-            <!-- New Password -->
-            <div class="mb-4">
-              <label class="block text-sm font-medium text-gray-700 mb-1">New Password</label>
-              <input
-                v-model="passwordData.password"
-                type="password"
-                placeholder="Enter new password (min 8 characters)"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <!-- Confirm Password -->
-            <div class="mb-4">
-              <label class="block text-sm font-medium text-gray-700 mb-1">
-                Confirm New Password
-              </label>
-              <input
-                v-model="passwordData.confirmPassword"
-                type="password"
-                placeholder="Confirm new password"
-                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                :class="{ 'border-red-500': passwordMismatch }"
-              />
-              <p v-if="passwordMismatch" class="mt-1 text-xs text-red-500">
-                Passwords do not match
-              </p>
-            </div>
-
-            <!-- Error Message -->
-            <div
-              v-if="passwordErrorMessage"
-              class="mb-4 p-3 bg-red-50 border border-red-200 rounded-md"
-            >
-              <p class="text-sm text-red-600">{{ passwordErrorMessage }}</p>
-            </div>
-
-            <!-- Success Message -->
-            <div
-              v-if="passwordSuccessMessage"
-              class="mb-4 p-3 bg-green-50 border border-green-200 rounded-md"
-            >
-              <p class="text-sm text-green-600">{{ passwordSuccessMessage }}</p>
-            </div>
-
-            <!-- Submit Button -->
-            <div class="flex justify-end gap-3 pt-4 border-t">
-              <button
-                type="button"
-                @click="resetPasswordForm"
-                class="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
-              >
-                Reset
-              </button>
-              <button
-                type="submit"
-                :disabled="isPasswordSubmitting || passwordMismatch || !passwordData.password"
-                class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {{ isPasswordSubmitting ? 'Changing...' : 'Change Password' }}
-              </button>
-            </div>
-          </form>
+          <PasswordForm
+            ref="passwordForm"
+            :loading="isPasswordSubmitting"
+            :error="passwordErrorMessage"
+            :success="passwordSuccessMessage"
+            require-current
+            submit-label="Change Password"
+            @submit="handlePasswordSubmit"
+          />
         </div>
       </div>
     </div>
@@ -198,12 +144,6 @@ const currentUser = ref<any>(null);
 // Profile form data
 const profileData = ref({
   name: '',
-});
-
-// Password form data
-const passwordData = ref({
-  password: '',
-  confirmPassword: '',
 });
 
 // Profile state
@@ -237,25 +177,11 @@ const fetchUserData = async () => {
 // a server-side fetch during SSR/hard refresh isn't authenticated).
 onMounted(fetchUserData);
 
-// Check if passwords match
-const passwordMismatch = computed(() => {
-  if (!passwordData.value.password && !passwordData.value.confirmPassword) return false;
-  return passwordData.value.password !== passwordData.value.confirmPassword;
-});
-
 // Reset profile form
 const resetProfileForm = () => {
   profileData.value.name = currentUser.value?.name || '';
   profileErrorMessage.value = '';
   profileSuccessMessage.value = '';
-};
-
-// Reset password form
-const resetPasswordForm = () => {
-  passwordData.value.password = '';
-  passwordData.value.confirmPassword = '';
-  passwordErrorMessage.value = '';
-  passwordSuccessMessage.value = '';
 };
 
 // Handle profile form submission
@@ -288,43 +214,30 @@ const handleProfileSubmit = async () => {
 };
 
 // Handle password form submission
-const handlePasswordSubmit = async () => {
-  if (!currentUser.value?.id) return;
+const passwordForm = ref<{ reset: () => void } | null>(null);
+const { changePassword } = useAuth();
 
-  // Validate passwords match
-  if (passwordData.value.password !== passwordData.value.confirmPassword) {
-    passwordErrorMessage.value = 'Passwords do not match';
-    return;
-  }
-
-  if (passwordData.value.password.length < 8) {
-    passwordErrorMessage.value = 'Password must be at least 8 characters';
-    return;
-  }
-
+const handlePasswordSubmit = async ({
+  currentPassword,
+  newPassword,
+}: {
+  currentPassword: string;
+  newPassword: string;
+}) => {
   isPasswordSubmitting.value = true;
   passwordErrorMessage.value = '';
   passwordSuccessMessage.value = '';
 
-  try {
-    await $fetch(`/api/users/${currentUser.value.id}/update`, {
-      method: 'POST',
-      body: {
-        password: passwordData.value.password,
-      },
-    });
-
-    passwordSuccessMessage.value = 'Password changed successfully';
-
-    // Clear password fields after successful update
-    passwordData.value.password = '';
-    passwordData.value.confirmPassword = '';
-  } catch (error: any) {
-    passwordErrorMessage.value =
-      error.data?.statusMessage || 'Failed to change password. Please try again.';
-  } finally {
-    isPasswordSubmitting.value = false;
+  const result = await changePassword(currentPassword, newPassword);
+  if (result.success) {
+    passwordSuccessMessage.value =
+      'Password changed. You have been signed out on your other devices.';
+    passwordForm.value?.reset();
+  } else {
+    passwordErrorMessage.value = result.error || 'Failed to change password. Please try again.';
   }
+
+  isPasswordSubmitting.value = false;
 };
 
 // Set page meta

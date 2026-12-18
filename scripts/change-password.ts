@@ -5,6 +5,8 @@ import { config } from 'dotenv';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import * as readline from 'readline';
+import { sql } from 'kysely';
+import { passwordSchema } from '../utils/passwordPolicy';
 import type { DB } from '../server/types/database-types';
 
 // Parse command line arguments
@@ -152,8 +154,9 @@ async function changePassword() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      console.error('\n✗ Error: Password must be at least 6 characters long');
+    const policy = passwordSchema.safeParse(newPassword);
+    if (!policy.success) {
+      console.error(`\n✗ Error: ${policy.error.issues[0].message}`);
       return;
     }
 
@@ -167,6 +170,9 @@ async function changePassword() {
         password: hashedPassword,
         failed_login_attempts: 0,
         locked: false,
+        must_change_password: false,
+        // Sign the user out everywhere
+        session_version: sql<number>`session_version + 1`,
         updated_at: new Date(),
       })
       .where('id', '=', user.id)
@@ -176,6 +182,7 @@ async function changePassword() {
     console.log('  - Password updated');
     console.log('  - Failed login attempts reset to 0');
     console.log('  - Account unlocked (if it was locked)');
+    console.log('  - Existing sessions signed out');
   } catch (error: any) {
     console.error('\n✗ Error changing password:', error.message);
   } finally {

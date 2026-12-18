@@ -11,10 +11,12 @@ function httpError(statusCode: number, message: string): Error & { statusCode: n
   return Object.assign(new Error(message), { statusCode });
 }
 
+const BCRYPT_ROUNDS = 10;
+
 // Hash used to equalize timing when the username doesn't exist
 let dummyHashPromise: Promise<string> | null = null;
 function getDummyHash(): Promise<string> {
-  dummyHashPromise ??= bcrypt.hash('timing-equalization-dummy-password', 10);
+  dummyHashPromise ??= bcrypt.hash('timing-equalization-dummy-password', BCRYPT_ROUNDS);
   return dummyHashPromise;
 }
 
@@ -39,6 +41,7 @@ export class UserService {
       is_deleted: row.is_deleted,
       created_at: row.created_at.toISOString(),
       updated_at: row.updated_at.toISOString(),
+      must_change_password: row.must_change_password ?? false,
       roles: [],
     };
   }
@@ -52,7 +55,10 @@ export class UserService {
    * whether the account exists. Locked/disabled status is only revealed once
    * the correct password has been supplied.
    */
-  async authenticateUser(username: string, password: string): Promise<User | null> {
+  async authenticateUser(
+    username: string,
+    password: string
+  ): Promise<(User & { sessionVersion: number }) | null> {
     const userRow = await this.userRepository.findByUsername(username);
 
     if (!userRow) {
@@ -93,7 +99,7 @@ export class UserService {
       last_login_at: new Date(),
     });
 
-    return this.mapToUser(userRow);
+    return { ...this.mapToUser(userRow), sessionVersion: userRow.session_version ?? 0 };
   }
 
   async findUserByUsername(username: string): Promise<User | null> {
@@ -106,17 +112,96 @@ export class UserService {
     return userRow ? this.mapToUser(userRow) : null;
   }
 
-  async createUser(data: NewUser): Promise<User> {
-    const hashedPassword = await bcrypt.hash(data.password, 10);
+  /**
+   * Create a user. `data.password` is the plain-text password; it is hashed
+   * here (callers must not hash it first). Users created by an admin get a
+   * temporary password and must choose their own at first login.
+   */
+  async createUser(data: NewUser, options: { mustChangePassword?: boolean } = {}): Promise<User> {
+    const hashedPassword = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
 
     const userRow = await this.userRepository.insert({
       username: data.username,
       password: hashedPassword,
       name: data.name || null,
       email: data.email || null,
+      must_change_password: options.mustChangePassword ?? false,
     });
 
     return this.mapToUser(userRow);
+  }
+
+  /**
+   * A signed-in user changing their own password. Requires the current
+   * password, signs out all other sessions, and returns the new session
+   * version so the caller can keep the current session valid.
+   */
+  async changeOwnPassword(
+    userId: string | number,
+    currentPassword: string,
+    newPassword: string
+  ): Promise<number> {
+    const row = await this.userRepository.findById(userId);
+    if (!row) {
+      throw httpError(404, 'User not found');
+    }
+
+    if (!(await bcrypt.compare(currentPassword, row.password))) {
+      throw httpError(400, 'Current password is incorrect');
+    }
+
+    if (await bcrypt.compare(newPassword, row.password)) {
+      throw httpError(400, 'New password must be different from your current password');
+    }
+
+    const updated = await this.userRepository.updateAndRevokeSessions(row.id, {
+      password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
+      must_change_password: false,
+      failed_login_attempts: 0,
+    });
+
+    return updated.session_version;
+  }
+
+  /**
+   * Set a password without knowing the old one: an admin resetting another
+   * user's password (who must then change it at next login), or a completed
+   * "forgot password" reset (who chose it themselves). Signs the user out
+   * everywhere and clears any lockout.
+   */
+  async setPassword(
+    userId: string | number,
+    newPassword: string,
+    options: { mustChangePassword: boolean }
+  ): Promise<void> {
+    await this.userRepository.updateAndRevokeSessions(userId, {
+      password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
+      must_change_password: options.mustChangePassword,
+      failed_login_attempts: 0,
+      locked: false,
+    });
+  }
+
+  /** Disable or enable a user. Disabling signs them out everywhere. */
+  async setDisabled(userId: string | number, disabled: boolean): Promise<void> {
+    if (disabled) {
+      await this.userRepository.updateAndRevokeSessions(userId, { disabled: true });
+    } else {
+      await this.userRepository.update(userId, { disabled: false });
+    }
+  }
+
+  async getRoles(userId: string | number): Promise<string[]> {
+    return await this.userRepository.findRoles(userId);
+  }
+
+  async countActiveWithRole(role: string): Promise<number> {
+    return await this.userRepository.countActiveWithRole(role);
+  }
+
+  /** Replace a user's roles. Signs them out so the new roles take effect. */
+  async setRoles(userId: string | number, roles: string[]): Promise<void> {
+    await this.userRepository.setRoles(userId, roles);
   }
 
   async getAllUsers(): Promise<User[]> {

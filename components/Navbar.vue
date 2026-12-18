@@ -108,6 +108,7 @@
       <div class="flex items-center space-x-2">
         <!-- Settings Icon -->
         <NuxtLink
+          v-if="isAdmin"
           to="/settings"
           class="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
           title="Settings"
@@ -288,6 +289,7 @@
 
 <script setup lang="ts">
 const { user } = useUserSession();
+const { isAdmin } = useIsAdmin();
 const isOpen = ref(false);
 const isMobileMenuOpen = ref(false);
 

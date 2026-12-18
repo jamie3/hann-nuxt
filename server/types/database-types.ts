@@ -123,6 +123,16 @@ export interface OriginalClinicalNote {
   version: Int8 | null;
 }
 
+export interface PasswordResetToken {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<number>;
+  requested_ip: string | null;
+  token_hash: string;
+  used_at: Timestamp | null;
+  user_id: number;
+}
+
 export interface Referral {
   address_1: string | null;
   address_2: string | null;
@@ -206,9 +216,11 @@ export interface User {
   is_deleted: Generated<boolean>;
   last_login_at: Timestamp | null;
   locked: Generated<boolean>;
+  must_change_password: Generated<boolean>;
   name: string | null;
   password: string;
   public_id: Generated<string>;
+  session_version: Generated<number>;
   updated_at: Generated<Timestamp>;
   username: string;
 }
@@ -229,6 +241,7 @@ export interface DB {
   file: File;
   original_clients: OriginalClients;
   original_clinical_note: OriginalClinicalNote;
+  password_reset_token: PasswordResetToken;
   referral: Referral;
   referral_email: ReferralEmail;
   user: User;

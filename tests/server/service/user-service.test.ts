@@ -78,3 +78,63 @@ describe('UserService.authenticateUser', () => {
     });
   });
 });
+
+describe('UserService password and access changes', () => {
+  let repo: {
+    findById: ReturnType<typeof vi.fn>;
+    insert: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    updateAndRevokeSessions: ReturnType<typeof vi.fn>;
+  };
+  let service: UserService;
+
+  beforeEach(() => {
+    repo = {
+      findById: vi.fn(),
+      insert: vi.fn(async (data) => makeRow(data)),
+      update: vi.fn(),
+      updateAndRevokeSessions: vi.fn(async () => ({ session_version: 4 })),
+    };
+    service = new UserService(repo as unknown as UserRepository);
+  });
+
+  it('createUser hashes the plain password exactly once', async () => {
+    await service.createUser(
+      { username: 'bob', password: 'temporary-pass-1', name: 'Bob', email: 'b@example.com' },
+      { mustChangePassword: true }
+    );
+    const stored = repo.insert.mock.calls[0][0];
+    expect(await bcrypt.compare('temporary-pass-1', stored.password)).toBe(true);
+    expect(stored.must_change_password).toBe(true);
+  });
+
+  it('changeOwnPassword requires the current password', async () => {
+    repo.findById.mockResolvedValue(makeRow());
+    await expect(service.changeOwnPassword(1, 'wrong', 'brand-new-password')).rejects.toMatchObject(
+      { statusCode: 400 }
+    );
+    expect(repo.updateAndRevokeSessions).not.toHaveBeenCalled();
+  });
+
+  it('changeOwnPassword rejects reusing the current password', async () => {
+    repo.findById.mockResolvedValue(makeRow());
+    await expect(service.changeOwnPassword(1, PASSWORD, PASSWORD)).rejects.toMatchObject({
+      statusCode: 400,
+    });
+  });
+
+  it('changeOwnPassword revokes sessions, clears the flag and returns the new version', async () => {
+    repo.findById.mockResolvedValue(makeRow({ must_change_password: true }));
+    await expect(service.changeOwnPassword(1, PASSWORD, 'brand-new-password')).resolves.toBe(4);
+    const data = repo.updateAndRevokeSessions.mock.calls[0][1];
+    expect(data.must_change_password).toBe(false);
+    expect(await bcrypt.compare('brand-new-password', data.password)).toBe(true);
+  });
+
+  it('setDisabled(true) revokes sessions; enabling does not', async () => {
+    await service.setDisabled(1, true);
+    expect(repo.updateAndRevokeSessions).toHaveBeenCalledWith(1, { disabled: true });
+    await service.setDisabled(1, false);
+    expect(repo.update).toHaveBeenCalledWith(1, { disabled: false });
+  });
+});

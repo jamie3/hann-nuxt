@@ -1,10 +1,19 @@
 import { logger } from '../lib/logger';
+import { getClientIp } from '../utils/client-ip';
+import { checkSession } from '../utils/session-auth';
 
 // Public API routes that don't require authentication. Matched exactly
 // against the decoded request path (no prefix matching).
 const PUBLIC_API_ROUTES = new Set([
   '/api/auth/login',
   '/api/auth/logout',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+  // nuxt-auth-utils' own session endpoint. GET returns an empty object when
+  // signed out (the session plugin validates it via the 'fetch' hook) and
+  // DELETE clears the cookie, so both must work without a session: requiring
+  // one made logout fail and logged a warning on every signed-out page load.
+  '/api/_auth/session',
   '/api/referral/self',
   '/api/referral/professional',
   '/api/health',
@@ -13,6 +22,9 @@ const PUBLIC_API_ROUTES = new Set([
 
 // Public dynamic routes: /api/billing/:token (single path segment only)
 const PUBLIC_API_PATTERNS = [/^\/api\/billing\/[^/]+$/];
+
+// Routes still allowed while the user must change their password.
+const PASSWORD_CHANGE_ALLOWED_ROUTES = new Set(['/api/auth/change-password']);
 
 /**
  * Decode the request path the same way h3's router does before matching
@@ -59,16 +71,19 @@ export default defineEventHandler(async (event) => {
     return;
   }
 
-  // Check authentication
-  const session = await getUserSession(event);
+  // Check authentication, and that the session hasn't been revoked
+  // (user disabled/deleted, password changed, roles changed).
+  const check = await checkSession(event);
 
-  if (!session || !session.user) {
+  if (check.status !== 'ok') {
+    if (check.status === 'revoked') {
+      await clearUserSession(event);
+    }
+
     logger.warn('Unauthorized API access attempt', {
       url: rawUrl,
-      sourceIp:
-        event.node.req.headers['x-forwarded-for'] ||
-        event.node.req.headers['x-real-ip'] ||
-        event.node.req.socket.remoteAddress,
+      reason: check.status,
+      sourceIp: getClientIp(event),
     });
 
     throw createError({
@@ -78,5 +93,12 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  // User is authenticated, allow the request to continue
+  if (check.user.mustChangePassword && !PASSWORD_CHANGE_ALLOWED_ROUTES.has(path)) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'Password change required',
+      message: 'You must change your password before continuing',
+      data: { code: 'PASSWORD_CHANGE_REQUIRED' },
+    });
+  }
 });

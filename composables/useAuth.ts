@@ -37,12 +37,8 @@ export const useAuth = () => {
     error.value = null;
 
     try {
-      // Call the logout API to clear server-side session
-      await $fetch<AuthResponse>('/api/auth/logout', {
-        method: 'POST',
-      });
-
-      // Clear the client-side session
+      // Clears the session cookie (DELETE /api/_auth/session) and the
+      // client-side session state.
       const { clear } = useUserSession();
       await clear();
 
@@ -54,6 +50,45 @@ export const useAuth = () => {
       loading.value = false;
     }
   };
+
+  const callAuthApi = async (url: string, body: Record<string, unknown>) => {
+    loading.value = true;
+    error.value = null;
+
+    try {
+      const data = await $fetch<AuthResponse>(url, { method: 'POST', body });
+      return { success: true, message: data?.message };
+    } catch (err: any) {
+      error.value = err.data?.message || 'Something went wrong. Please try again.';
+      return { success: false, error: error.value };
+    } finally {
+      loading.value = false;
+    }
+  };
+
+  /** Change the signed-in user's own password. */
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const result = await callAuthApi('/api/auth/change-password', {
+      currentPassword,
+      newPassword,
+    });
+    if (result.success) {
+      // Pick up the cleared must-change-password flag
+      await useUserSession().fetch();
+    }
+    return result;
+  };
+
+  /** Email a password reset link. */
+  const requestPasswordReset = (email: string, turnstileToken: string) =>
+    callAuthApi('/api/auth/forgot-password', { email, turnstileToken });
+
+  /** Check that a reset link's token is still usable. */
+  const checkResetToken = (token: string) => callAuthApi('/api/auth/reset-password', { token });
+
+  /** Set a new password using a reset link's token. */
+  const resetPassword = (token: string, newPassword: string) =>
+    callAuthApi('/api/auth/reset-password', { token, newPassword });
 
   const performLogin = async (credentials: LoginCredentials, redirectTo?: string) => {
     const result = await login(credentials);
@@ -88,6 +123,10 @@ export const useAuth = () => {
     error: readonly(error),
     login,
     logout,
+    changePassword,
+    requestPasswordReset,
+    checkResetToken,
+    resetPassword,
     performLogin,
     performLogout,
   };

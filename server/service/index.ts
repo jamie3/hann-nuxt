@@ -6,6 +6,9 @@ import { ReferralRepository } from '../repository/referral-repository';
 import { UserRepository } from '../repository/user-repository';
 import { ClinicalNoteRepository } from '../repository/clinical-note-repository';
 import { FileRepository } from '../repository/file-repository';
+import { PasswordResetTokenRepository } from '../repository/password-reset-token-repository';
+import { PasswordResetService } from './password-reset-service';
+import { emailService } from './email-service';
 
 // Service singletons
 let referralService: ReferralService | null = null;
@@ -52,4 +55,20 @@ export function getFileService(): FileService {
     fileService = new FileService(fileRepository);
   }
   return fileService;
+}
+
+let passwordResetService: PasswordResetService | null = null;
+
+// Get or create PasswordResetService singleton
+export function getPasswordResetService(): PasswordResetService {
+  if (!passwordResetService) {
+    const db = useDB();
+    passwordResetService = new PasswordResetService(
+      new PasswordResetTokenRepository(db),
+      new UserRepository(db),
+      getUserService(),
+      emailService
+    );
+  }
+  return passwordResetService;
 }

@@ -54,25 +54,22 @@ export default defineEventHandler(
     }
 
     // Load the user's roles for client-side gating of admin features.
-    // user.id is a string (mapped from the DB), but user_role.user_id is an
-    // integer column, so coerce it explicitly.
-    const roleRows = await db
-      .selectFrom('user_role')
-      .select('role')
-      .where('user_id', '=', parseInt(user.id, 10))
-      .execute();
-    const roles = roleRows.map((r) => r.role);
+    const roles = await userService.getRoles(user.id);
 
     logger.info('User logged in', { userId: user.id, roles });
 
-    // Create session
-    await setUserSession(event, {
+    // Create session. sessionVersion is checked on every API request so the
+    // session can be revoked (see server/utils/session-auth.ts).
+    await replaceUserSession(event, {
       user: {
         id: user.id,
         username: user.username,
         name: user.name,
         roles,
+        mustChangePassword: user.must_change_password,
       },
+      secure: { sessionVersion: user.sessionVersion },
+      loggedInAt: Date.now(),
     });
 
     return {
@@ -82,6 +79,7 @@ export default defineEventHandler(
         username: user.username,
         name: user.name,
       },
+      mustChangePassword: user.must_change_password,
     };
   }, 'Login')
 );

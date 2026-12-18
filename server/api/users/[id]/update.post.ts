@@ -1,69 +1,64 @@
+import { z } from 'zod';
 import { getUserService } from '~/server/service';
-import { hash } from 'bcrypt';
 import { requireAdminOrSelf } from '~/server/utils/require-admin';
+import { withErrorHandler } from '~/server/utils/error-handler';
+import { logger } from '~/server/lib/logger';
+import { passwordSchema } from '~/utils/passwordPolicy';
 
-export default defineEventHandler(async (event) => {
-  // Users may edit their own profile; editing anyone else requires admin.
-  await requireAdminOrSelf(event, getRouterParam(event, 'id') ?? '');
+const bodySchema = z.object({
+  name: z.string().trim().max(255).nullable().optional(),
+  username: z.string().trim().min(3, 'Username must be at least 3 characters').max(255).optional(),
+  email: z.email('Invalid email address').max(255).nullable().optional().or(z.literal('')),
+  // Admin setting another user's password; they must change it at next login
+  password: passwordSchema.optional().or(z.literal('')),
+});
 
-  try {
-    const userId = event.context.params?.id;
+export default defineEventHandler(
+  withErrorHandler(async (event) => {
+    const userId = getRouterParam(event, 'id') ?? '';
+    // Users may edit their own profile; editing anyone else requires admin.
+    const actor = await requireAdminOrSelf(event, userId);
+    const isSelf = String(actor.id) === String(userId);
 
-    if (!userId) {
+    const parsed = bodySchema.safeParse(await readBody(event));
+    if (!parsed.success) {
+      throw createError({ statusCode: 400, message: parsed.error.issues[0].message });
+    }
+    const { name, username, email, password } = parsed.data;
+
+    if (password && isSelf) {
+      // Changing your own password must go through change-password, which
+      // checks the current password.
       throw createError({
         statusCode: 400,
-        statusMessage: 'User ID is required',
+        message: 'Use Change Password on your profile to change your own password',
       });
     }
-
-    const body = await readBody(event);
-    const { name, username, email, password } = body;
 
     const userService = getUserService();
+    const updateData: Record<string, unknown> = {};
+    if (name !== undefined) updateData.name = name;
+    if (username !== undefined) updateData.username = username;
+    if (email !== undefined) updateData.email = email || null;
 
-    // Build update data
-    const updateData: any = {};
-
-    if (name !== undefined) {
-      updateData.name = name;
-    }
-
-    if (username !== undefined) {
-      if (username.length < 3) {
-        throw createError({
-          statusCode: 400,
-          statusMessage: 'Username must be at least 3 characters',
-        });
+    try {
+      if (Object.keys(updateData).length > 0) {
+        await userService.updateUser(userId, updateData);
       }
-      updateData.username = username;
-    }
-
-    if (email !== undefined) {
-      updateData.email = email;
-    }
-
-    // Hash password if provided
-    if (password && password.length > 0) {
-      if (password.length < 8) {
-        throw createError({
-          statusCode: 400,
-          statusMessage: 'Password must be at least 8 characters',
-        });
+      if (password) {
+        await userService.setPassword(userId, password, { mustChangePassword: true });
+        logger.info('Admin set user password', { userId, by: actor.id });
       }
-      updateData.password = await hash(password, 10);
+    } catch (error: any) {
+      if (error?.code === '23505') {
+        throw createError({ statusCode: 409, message: 'Username or email already exists' });
+      }
+      throw error;
     }
 
-    // Update user
-    await userService.updateUser(userId, updateData);
-
-    // Fetch updated user
     const updatedUser = await userService.findUserById(userId);
-
     if (!updatedUser) {
-      throw createError({
-        statusCode: 404,
-        statusMessage: 'User not found',
-      });
+      throw createError({ statusCode: 404, message: 'User not found' });
     }
 
     return {
@@ -76,35 +71,5 @@ export default defineEventHandler(async (event) => {
         email: updatedUser.email,
       },
     };
-  } catch (error: any) {
-    if (error.statusCode) {
-      throw error;
-    }
-
-    // Check for unique constraint violations
-    if (error.message?.includes('unique') || error.code === '23505') {
-      const errorMessage = error.message?.toLowerCase() || '';
-      if (errorMessage.includes('username')) {
-        throw createError({
-          statusCode: 409,
-          statusMessage: 'Username already exists',
-        });
-      } else if (errorMessage.includes('email')) {
-        throw createError({
-          statusCode: 409,
-          statusMessage: 'Email already exists',
-        });
-      } else {
-        throw createError({
-          statusCode: 409,
-          statusMessage: 'A user with these details already exists',
-        });
-      }
-    }
-
-    throw createError({
-      statusCode: 500,
-      statusMessage: error.message || 'Failed to update user',
-    });
-  }
-});
+  }, 'Update user')
+);
