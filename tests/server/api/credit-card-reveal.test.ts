@@ -23,16 +23,19 @@ vi.stubGlobal('createError', (opts: { statusCode: number; message?: string }) =>
 const PASSWORD = 'staff-password-123';
 const userRow = { password: bcrypt.hashSync(PASSWORD, 4), locked: false, disabled: false };
 
-vi.mock('~/server/utils/db', () => ({
+// Both specifiers resolve to the same module, so they must share one fake:
+// with different fakes, which one the route got depended on load order.
+const fakeDb = vi.hoisted(() => ({
   useDB: () => ({
     selectFrom: () => ({
-      select: () => ({ where: () => ({ executeTakeFirst: async () => userRow }) }),
+      select: () => ({ where: () => ({ executeTakeFirst: async () => userRowRef.current }) }),
     }),
   }),
 }));
-vi.mock('../../../server/utils/db', () => ({
-  useDB: () => ({}),
-}));
+const userRowRef = vi.hoisted(() => ({ current: undefined as unknown }));
+userRowRef.current = userRow;
+vi.mock('~/server/utils/db', () => fakeDb);
+vi.mock('../../../server/utils/db', () => fakeDb);
 
 const card = {
   id: 1,
