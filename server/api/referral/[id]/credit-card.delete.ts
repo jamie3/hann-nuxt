@@ -1,5 +1,6 @@
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
 import { useDB } from '~/server/utils/db';
+import { logCardAccess, requireSessionUserId } from '~/server/utils/card-audit';
 import { logger } from '~/server/lib/logger';
 
 export default defineEventHandler(async (event) => {
@@ -18,6 +19,12 @@ export default defineEventHandler(async (event) => {
 
     // Delete the credit card for this referral
     await creditCardRepository.deleteByReferralId(id);
+
+    await logCardAccess(event, {
+      referralId: parseInt(id),
+      userId: await requireSessionUserId(event),
+      action: 'delete',
+    });
 
     return {
       success: true,

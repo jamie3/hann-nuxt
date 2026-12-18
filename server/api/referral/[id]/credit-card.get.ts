@@ -1,52 +1,40 @@
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
 import { useDB } from '~/server/utils/db';
 import { decrypt, maskCardNumber } from '~/server/utils/encryption';
-import { logger } from '~/server/lib/logger';
+import { withErrorHandler } from '~/server/utils/error-handler';
 
-export default defineEventHandler(async (event) => {
-  try {
+/**
+ * Return the referral's card in masked form only (last 4 digits + expiry).
+ * Full card details require password re-entry via POST .../credit-card/reveal,
+ * which is audit logged.
+ */
+export default defineEventHandler(
+  withErrorHandler(async (event) => {
     const id = getRouterParam(event, 'id');
 
     if (!id) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Referral ID is required',
-      });
+      throw createError({ statusCode: 400, message: 'Referral ID is required' });
     }
 
-    const db = useDB();
-    const creditCardRepository = new CreditCardRepository(db);
-
+    const creditCardRepository = new CreditCardRepository(useDB());
     const creditCard = await creditCardRepository.findByReferralId(id);
 
     if (!creditCard) {
-      return {
-        success: true,
-        creditCard: null,
-      };
+      return { success: true, creditCard: null };
     }
-
-    // Decrypt the credit card data
-    const decrypted = {
-      id: creditCard.id.toString(),
-      referral_id: creditCard.referral_id.toString(),
-      card_number: decrypt(creditCard.card_number_encrypted),
-      card_number_masked: maskCardNumber(decrypt(creditCard.card_number_encrypted)),
-      expiry: decrypt(creditCard.expiry_encrypted),
-      cvv: creditCard.cvv_encrypted ? decrypt(creditCard.cvv_encrypted) : null,
-      created_at: creditCard.created_at.toISOString(),
-      updated_at: creditCard.updated_at.toISOString(),
-    };
 
     return {
       success: true,
-      creditCard: decrypted,
+      creditCard: {
+        id: creditCard.id.toString(),
+        referral_id: creditCard.referral_id.toString(),
+        card_number_masked: maskCardNumber(decrypt(creditCard.card_number_encrypted)),
+        // Expiry is shown to flag expired cards; it is not sensitive auth data
+        expiry: decrypt(creditCard.expiry_encrypted),
+        has_cvv: !!creditCard.cvv_encrypted,
+        created_at: creditCard.created_at.toISOString(),
+        updated_at: creditCard.updated_at.toISOString(),
+      },
     };
-  } catch (error: any) {
-    logger.error('Error fetching credit card', { error: error.message });
-    throw createError({
-      statusCode: 500,
-      statusMessage: error.message || 'Failed to fetch credit card',
-    });
-  }
-});
+  }, 'Get Credit Card (masked)')
+);

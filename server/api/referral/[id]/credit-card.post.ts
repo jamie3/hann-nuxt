@@ -1,6 +1,7 @@
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
 import { useDB } from '~/server/utils/db';
 import { encrypt } from '~/server/utils/encryption';
+import { logCardAccess, requireSessionUserId } from '~/server/utils/card-audit';
 import { logger } from '~/server/lib/logger';
 import { z } from 'zod';
 
@@ -53,6 +54,12 @@ export default defineEventHandler(async (event) => {
 
     // Upsert the credit card
     const creditCard = await creditCardRepository.upsert(id, encryptedData);
+
+    await logCardAccess(event, {
+      referralId: parseInt(id),
+      userId: await requireSessionUserId(event),
+      action: 'save',
+    });
 
     return {
       success: true,

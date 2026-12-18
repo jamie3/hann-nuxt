@@ -49,6 +49,16 @@ export interface CreditCard {
   updated_at: Generated<Timestamp>;
 }
 
+export interface CreditCardAccessLog {
+  action: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  ip_address: string | null;
+  referral_id: number;
+  user_agent: string | null;
+  user_id: number | null;
+}
+
 export interface EmailTemplate {
   body: string;
   created_at: Generated<Timestamp>;
@@ -214,6 +224,7 @@ export interface UserRole {
 export interface DB {
   clinical_note: ClinicalNote;
   credit_card: CreditCard;
+  credit_card_access_log: CreditCardAccessLog;
   email_template: EmailTemplate;
   file: File;
   original_clients: OriginalClients;
