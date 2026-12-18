@@ -1,7 +1,11 @@
 import { getUserService } from '~/server/service';
 import { hash } from 'bcrypt';
+import { requireAdminOrSelf } from '~/server/utils/require-admin';
 
 export default defineEventHandler(async (event) => {
+  // Users may edit their own profile; editing anyone else requires admin.
+  await requireAdminOrSelf(event, getRouterParam(event, 'id') ?? '');
+
   try {
     const userId = event.context.params?.id;
 

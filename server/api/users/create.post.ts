@@ -1,7 +1,10 @@
 import { getUserService } from '~/server/service';
 import { hash } from 'bcrypt';
+import { requireAdmin } from '~/server/utils/require-admin';
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event);
+
   try {
     const body = await readBody(event);
     const { name, username, email, password } = body;

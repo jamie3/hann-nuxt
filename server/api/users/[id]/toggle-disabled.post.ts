@@ -1,7 +1,10 @@
 import { UserRepository } from '~/server/repository/user-repository';
 import { useDB } from '~/server/utils/db';
+import { requireAdmin } from '~/server/utils/require-admin';
 
 export default defineEventHandler(async (event) => {
+  await requireAdmin(event);
+
   try {
     // Get user ID from route params
     const userId = getRouterParam(event, 'id');

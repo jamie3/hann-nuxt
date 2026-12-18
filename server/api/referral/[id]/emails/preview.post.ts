@@ -42,7 +42,9 @@ export default defineEventHandler(
     }
 
     const context = await buildTemplateContext(event, referral);
-    const subject = await renderTemplateString(template.subject, context);
+    const subject = await renderTemplateString(template.subject, context, {
+      plainText: true,
+    });
     const renderedBody = await renderTemplateString(template.body, context);
 
     return {
