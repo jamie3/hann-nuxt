@@ -1,7 +1,19 @@
+import { timingSafeEqual } from 'crypto';
 import { ReferralEmailRepository } from '~/server/repository/referral-email-repository';
 import { useDB } from '~/server/utils/db';
 import { env } from '~/server/utils/env';
 import { logger } from '~/server/lib/logger';
+
+/**
+ * Constant-time comparison of the provided webhook key against the configured
+ * one. Fails closed when no key is configured.
+ */
+function isValidApiKey(provided: string | undefined, expected: string | undefined): boolean {
+  if (!expected || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /**
  * Postmark Webhook Handler
@@ -27,9 +39,10 @@ export default defineEventHandler(async (event) => {
       expectedKeyConfigured: !!env.POSTMARK_WEBHOOK_API_KEY,
     });
 
-    if (apiKey !== env.POSTMARK_WEBHOOK_API_KEY) {
-      logger.warn('Invalid API key in Postmark webhook request', {
-        receivedKey: apiKey,
+    if (!isValidApiKey(apiKey, env.POSTMARK_WEBHOOK_API_KEY)) {
+      logger.warn('Invalid or missing API key in Postmark webhook request', {
+        hasApiKey: !!apiKey,
+        expectedKeyConfigured: !!env.POSTMARK_WEBHOOK_API_KEY,
       });
       throw createError({
         statusCode: 401,
@@ -163,6 +176,10 @@ export default defineEventHandler(async (event) => {
       message: `${RecordType} webhook processed successfully`,
     };
   } catch (error: any) {
+    if (error?.statusCode === 401) {
+      throw error;
+    }
+
     logger.error('Error processing Postmark webhook', { error: error.message });
 
     // Return 200 to prevent Postmark from retrying

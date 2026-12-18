@@ -15,7 +15,6 @@ export class UserService {
     return {
       id: row.id.toString(),
       username: row.username,
-      password: row.password,
       name: row.name ?? null,
       email: row.email ?? null,
       locked: row.locked ?? false,
