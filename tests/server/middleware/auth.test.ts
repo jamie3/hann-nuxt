@@ -5,10 +5,16 @@ const state = {
   row: undefined as Record<string, unknown> | undefined,
 };
 const clearUserSession = vi.fn();
+const setUserSession = vi.fn();
 
 vi.stubGlobal('defineEventHandler', (h: unknown) => h);
 vi.stubGlobal('getUserSession', async () => state.session);
 vi.stubGlobal('clearUserSession', clearUserSession);
+vi.stubGlobal('setUserSession', setUserSession);
+vi.stubGlobal('useRuntimeConfig', () => ({
+  sessionMaxAgeHours: 12,
+  public: { sessionIdleMinutes: 60 },
+}));
 vi.stubGlobal('createError', (opts: { statusCode: number; message?: string }) =>
   Object.assign(new Error(opts.message), opts)
 );
@@ -40,9 +46,15 @@ const validRow = {
 
 describe('auth middleware', () => {
   beforeEach(() => {
-    state.session = { user: { id: '7' }, secure: { sessionVersion: 2 } };
+    const now = Date.now();
+    state.session = {
+      user: { id: '7' },
+      loggedInAt: now - 5 * 60_000,
+      secure: { sessionVersion: 2, lastSeenAt: now - 5 * 60_000 },
+    };
     state.row = { ...validRow };
     clearUserSession.mockClear();
+    setUserSession.mockClear();
   });
 
   it('lets the session endpoint through without a session (logout, SSR)', async () => {
@@ -82,5 +94,30 @@ describe('auth middleware', () => {
     state.row = { ...validRow, must_change_password: true };
     await expect(auth(event('/api/referrals'))).rejects.toMatchObject({ statusCode: 403 });
     await expect(auth(event('/api/auth/change-password'))).resolves.toBeUndefined();
+  });
+
+  it('refreshes the activity time on a valid request', async () => {
+    await auth(event('/api/referrals'));
+    expect(setUserSession).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ secure: expect.objectContaining({ sessionVersion: 2 }) })
+    );
+  });
+
+  it('clears an idle session and reports it as expired', async () => {
+    const idle = Date.now() - 2 * 60 * 60_000;
+    state.session = { ...state.session, secure: { sessionVersion: 2, lastSeenAt: idle } };
+    await expect(auth(event('/api/referrals'))).rejects.toMatchObject({
+      statusCode: 401,
+      data: { code: 'SESSION_EXPIRED' },
+    });
+    expect(clearUserSession).toHaveBeenCalled();
+  });
+
+  it('clears a session past its maximum age even if active', async () => {
+    state.session = { ...state.session, loggedInAt: Date.now() - 13 * 60 * 60_000 };
+    await expect(auth(event('/api/referrals'))).rejects.toMatchObject({
+      data: { code: 'SESSION_EXPIRED' },
+    });
   });
 });

@@ -76,8 +76,18 @@ export default defineEventHandler(async (event) => {
   const check = await checkSession(event);
 
   if (check.status !== 'ok') {
-    if (check.status === 'revoked') {
+    if (check.status !== 'anonymous') {
       await clearUserSession(event);
+    }
+
+    if (check.status === 'expired') {
+      logger.info('Session expired', { reason: check.reason, url: rawUrl });
+      throw createError({
+        statusCode: 401,
+        statusMessage: 'Session expired',
+        message: 'Your session has expired. Please log in again.',
+        data: { code: 'SESSION_EXPIRED' },
+      });
     }
 
     logger.warn('Unauthorized API access attempt', {

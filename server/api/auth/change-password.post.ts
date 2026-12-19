@@ -36,10 +36,12 @@ export default defineEventHandler(
       parsed.data.newPassword
     );
 
+    // Keep the original login time: changing the password doesn't extend
+    // the session's maximum lifetime.
     await replaceUserSession(event, {
       user: { ...session.user, mustChangePassword: false },
-      secure: { sessionVersion },
-      loggedInAt: Date.now(),
+      secure: { sessionVersion, lastSeenAt: Date.now() },
+      loggedInAt: (session.loggedInAt as number | undefined) ?? Date.now(),
     });
 
     logger.info('User changed password', { userId, ip: getClientIp(event) });

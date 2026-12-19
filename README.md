@@ -116,9 +116,18 @@ Security-related environment variables:
 - `CLOUDFLARE_ORIGIN_SECRET` — when set, every request except `GET /api/health` must carry
   this value in an `X-Origin-Secret` header, or it gets a 403 (see below). Unset = off.
 - `NUXT_PUBLIC_BASE_URL` — used to build password reset links in emails.
+- `NUXT_PUBLIC_SESSION_IDLE_MINUTES` — sign users out after this many minutes without
+  activity (default `60`). Enforced on the server.
+- `NUXT_SESSION_MAX_AGE_HOURS` — sign users out this long after login, however active
+  (default `12`, which is also the cookie's lifetime and so the upper limit).
 - `NUXT_APP_SECRET` — required, 32+ characters (`openssl rand -base64 32`). Seals session
   cookies. Replaces `NUXT_SESSION_PASSWORD`, which nuxt-auth-utils 0.6 no longer reads:
   without it every signed-in request fails with a 500.
+
+### Cloudflare Access
+
+Put Cloudflare Access in front of the staff app so only staff can reach the login page;
+see [CLOUDFLARE_ACCESS.md](CLOUDFLARE_ACCESS.md).
 
 ### Cloudflare-only origin
 
