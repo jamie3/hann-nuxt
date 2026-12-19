@@ -74,6 +74,21 @@
             </p>
           </div>
 
+          <!-- Current password: needed to change your own username or email -->
+          <div v-if="needsCurrentPassword">
+            <label for="current-password" class="block text-sm font-medium text-gray-700 mb-1">
+              Your current password <span class="text-red-500">*</span>
+            </label>
+            <input
+              id="current-password"
+              v-model="currentPassword"
+              type="password"
+              autocomplete="current-password"
+              class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p class="mt-1 text-xs text-gray-500">Required to change your own username or email.</p>
+          </div>
+
           <!-- Roles -->
           <div>
             <span class="block text-sm font-medium text-gray-700 mb-1">Roles</span>
@@ -194,6 +209,15 @@ const errorMessage = ref('');
 const { user: sessionUser } = useUserSession();
 const isSelf = computed(() => !!props.user && sessionUser.value?.id === props.user.id);
 
+const currentPassword = ref('');
+const needsCurrentPassword = computed(
+  () =>
+    isSelf.value &&
+    !!props.user &&
+    (username.value !== props.user.username ||
+      (email.value || '').toLowerCase() !== (props.user.email || '').toLowerCase())
+);
+
 const { setRoles } = useUsers();
 const selectedRoles = ref<string[]>([]);
 const rolesChanged = computed(() => {
@@ -223,6 +247,7 @@ watch(
 
 const closeModal = () => {
   resetForm();
+  currentPassword.value = '';
   errorMessage.value = '';
   emit('update:modelValue', false);
 };
@@ -237,6 +262,7 @@ const onSubmit = handleSubmit(async (values) => {
       name: values.name,
       username: values.username,
       email: values.email,
+      ...(needsCurrentPassword.value ? { currentPassword: currentPassword.value } : {}),
     };
 
     // Only include password if it was provided

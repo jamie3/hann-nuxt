@@ -4,6 +4,44 @@ import { useDB } from '../utils/db';
 import { env } from '../utils/env';
 import { logger } from '../lib/logger';
 import { renderEmailTemplate } from '../utils/email-templates';
+import type { SecurityEvent } from './user-service';
+
+/** Subject and body text for a security notice email. */
+export function describeSecurityEvent(event: SecurityEvent): { subject: string; message: string } {
+  switch (event.kind) {
+    case 'password-changed':
+      return {
+        subject: 'Your password was changed',
+        message:
+          'The password for your account was just changed. You have been signed out on your other devices.',
+      };
+    case 'password-reset':
+      return {
+        subject: 'Your password was reset',
+        message:
+          'The password for your account was just reset using a password reset link. You have been signed out everywhere.',
+      };
+    case 'password-set-by-admin':
+      return {
+        subject: 'An administrator set a temporary password',
+        message:
+          'An administrator set a temporary password for your account. You will be asked to choose a new password when you next log in.',
+      };
+    case 'account-locked':
+      return {
+        subject: 'Your account was locked',
+        message:
+          "Your account was locked after several failed login attempts. It unlocks automatically in 15 minutes. If you didn't make these attempts, someone may be trying to guess your password: consider resetting it.",
+      };
+    case 'email-changed':
+      return {
+        subject: 'Your email address was changed',
+        message: event.newEmail
+          ? `The email address on your account was changed to ${event.newEmail}.`
+          : 'The email address on your account was removed.',
+      };
+  }
+}
 
 export class EmailService {
   private client: postmark.ServerClient | null = null;
@@ -228,6 +266,37 @@ export class EmailService {
     });
 
     logger.info('Password reset email sent via Postmark', { messageId: response.MessageID });
+  }
+
+  /**
+   * Tell a staff user about a security event on their account (password
+   * changed, account locked, ...). Not logged to referral_email.
+   */
+  async sendSecurityNotice(
+    user: { email: string | null; name: string | null; username: string },
+    event: SecurityEvent
+  ): Promise<void> {
+    if (!this.client || !user.email) return;
+
+    const { subject, message } = describeSecurityEvent(event);
+    const htmlBody = await renderEmailTemplate('security-notice', {
+      heading: subject,
+      message,
+      name: user.name || user.username,
+      username: user.username,
+    });
+
+    const response = await this.client.sendEmail({
+      From: env.EMAIL_FROM,
+      To: user.email,
+      Subject: subject,
+      MessageStream: 'outbound',
+      HtmlBody: htmlBody,
+      Tag: `security-${event.kind}`,
+      TrackLinks: postmark.Models.LinkTrackingOptions.None,
+    });
+
+    logger.info('Security notice sent', { kind: event.kind, messageId: response.MessageID });
   }
 
   /**

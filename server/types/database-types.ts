@@ -216,6 +216,7 @@ export interface User {
   is_deleted: Generated<boolean>;
   last_login_at: Timestamp | null;
   locked: Generated<boolean>;
+  locked_until: Timestamp | null;
   must_change_password: Generated<boolean>;
   name: string | null;
   password: string;

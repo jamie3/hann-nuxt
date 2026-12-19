@@ -9,6 +9,7 @@ import { FileRepository } from '../repository/file-repository';
 import { PasswordResetTokenRepository } from '../repository/password-reset-token-repository';
 import { PasswordResetService } from './password-reset-service';
 import { emailService } from './email-service';
+import { assertPasswordNotBreached } from '../utils/breached-password';
 
 // Service singletons
 let referralService: ReferralService | null = null;
@@ -32,7 +33,10 @@ export function getUserService(): UserService {
   if (!userService) {
     const db = useDB();
     const userRepository = new UserRepository(db);
-    userService = new UserService(userRepository);
+    userService = new UserService(userRepository, {
+      notifier: { notify: (user, event) => emailService.sendSecurityNotice(user, event) },
+      checkPassword: assertPasswordNotBreached,
+    });
   }
   return userService;
 }

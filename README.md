@@ -160,6 +160,16 @@ value, then remove the old one.
 - Roles are granted from Settings → Edit user. The available roles are listed in
   `types/roles.ts`. An admin can't remove their own admin role or disable themselves, and
   the last active admin can't be removed or disabled.
+- Five wrong passwords in a row lock an account for 15 minutes, after which it unlocks by
+  itself (admins can unlock it sooner from Settings). Locks made before migration 029
+  stay until an admin clears them.
+- Users are emailed when their password is changed or reset, when an admin sets a
+  temporary password, when their account is locked, and when their email address changes
+  (both the old and new address).
+- Changing your own username or email requires your current password.
+- New passwords are checked against Have I Been Pwned's breached-password list. Only the
+  first 5 characters of the password's SHA-1 hash are sent; if the service can't be
+  reached the password is accepted. Turn it off with `BREACHED_PASSWORD_CHECK=false`.
 
 Build and preview locally:
 

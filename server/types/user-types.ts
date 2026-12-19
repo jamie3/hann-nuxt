@@ -4,7 +4,10 @@ export interface User {
   username: string;
   name: string | null;
   email: string | null;
+  // Currently locked out (a temporary lock that has passed counts as unlocked)
   locked: boolean;
+  // When a temporary lock ends; null for a lock that needs an admin to clear
+  locked_until: string | null;
   disabled: boolean;
   failed_login_attempts: number;
   last_login_at: string | null;

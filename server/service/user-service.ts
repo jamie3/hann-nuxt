@@ -12,6 +12,43 @@ function httpError(statusCode: number, message: string): Error & { statusCode: n
 
 const BCRYPT_ROUNDS = 10;
 
+// After this many consecutive failed logins, lock the account for a while
+export const LOCK_THRESHOLD = 5;
+export const LOCK_DURATION_MS = 15 * 60 * 1000;
+
+/**
+ * Security-relevant events the account owner is emailed about, so they notice
+ * changes they didn't make. Sending must never block or fail the action.
+ */
+export type SecurityEvent =
+  | { kind: 'password-changed' }
+  | { kind: 'password-reset' }
+  | { kind: 'password-set-by-admin' }
+  | { kind: 'account-locked'; until: Date }
+  | { kind: 'email-changed'; newEmail: string | null };
+
+export interface SecurityNotifier {
+  notify(
+    user: { email: string | null; name: string | null; username: string },
+    event: SecurityEvent
+  ): Promise<void>;
+}
+
+export interface UserServiceOptions {
+  notifier?: SecurityNotifier;
+  // Rejects passwords known from breaches; skipped in unit tests
+  checkPassword?: (password: string) => Promise<void>;
+}
+
+/** Whether a row is locked right now (a temporary lock that has passed isn't). */
+export function isLockedNow(
+  row: { locked?: boolean | null; locked_until?: Date | null },
+  now: Date = new Date()
+): boolean {
+  if (!row.locked) return false;
+  return !row.locked_until || row.locked_until > now;
+}
+
 // Hash used to equalize timing when the username doesn't exist
 let dummyHashPromise: Promise<string> | null = null;
 function getDummyHash(): Promise<string> {
@@ -21,9 +58,27 @@ function getDummyHash(): Promise<string> {
 
 export class UserService {
   private userRepository: UserRepository;
+  private notifier?: SecurityNotifier;
+  private checkPassword: (password: string) => Promise<void>;
 
-  constructor(userRepository: UserRepository) {
+  constructor(userRepository: UserRepository, options: UserServiceOptions = {}) {
     this.userRepository = userRepository;
+    this.notifier = options.notifier;
+    this.checkPassword = options.checkPassword ?? (async () => {});
+  }
+
+  /** Email the account owner about a security event, without waiting or failing. */
+  private notify(row: UserRow, event: SecurityEvent, toEmail: string | null = row.email): void {
+    if (!this.notifier || !toEmail) return;
+    void this.notifier
+      .notify({ email: toEmail, name: row.name, username: row.username }, event)
+      .catch(() => {});
+  }
+
+  /** Validate a new password (policy checks happen at the API layer). */
+  private async hashNewPassword(password: string): Promise<string> {
+    await this.checkPassword(password);
+    return await bcrypt.hash(password, BCRYPT_ROUNDS);
   }
 
   // Map database row to domain model
@@ -33,7 +88,8 @@ export class UserService {
       username: row.username,
       name: row.name ?? null,
       email: row.email ?? null,
-      locked: row.locked ?? false,
+      locked: isLockedNow(row),
+      locked_until: row.locked && row.locked_until ? row.locked_until.toISOString() : null,
       disabled: row.disabled ?? false,
       failed_login_attempts: row.failed_login_attempts ?? 0,
       last_login_at: row.last_login_at ? row.last_login_at.toISOString() : null,
@@ -66,22 +122,46 @@ export class UserService {
     }
 
     const isValidPassword = await bcrypt.compare(password, userRow.password);
+    const now = new Date();
+    const lockedNow = isLockedNow(userRow, now);
 
     if (!isValidPassword) {
-      // Don't keep counting against accounts that are already locked/disabled
-      if (!userRow.locked && !userRow.disabled) {
-        const newFailedAttempts = (userRow.failed_login_attempts ?? 0) + 1;
-        await this.userRepository.update(userRow.id, {
-          failed_login_attempts: newFailedAttempts,
-          // Lock account after 5 consecutive failed attempts
-          ...(newFailedAttempts >= 5 ? { locked: true } : {}),
-        });
+      // Don't count attempts against accounts that are locked or disabled
+      if (!lockedNow && !userRow.disabled) {
+        // A temporary lock that has run out starts the count again
+        const previous = userRow.locked ? 0 : (userRow.failed_login_attempts ?? 0);
+        const attempts = previous + 1;
+
+        if (attempts >= LOCK_THRESHOLD) {
+          const until = new Date(now.getTime() + LOCK_DURATION_MS);
+          await this.userRepository.update(userRow.id, {
+            failed_login_attempts: attempts,
+            locked: true,
+            locked_until: until,
+          });
+          this.notify(userRow, { kind: 'account-locked', until });
+        } else {
+          await this.userRepository.update(userRow.id, {
+            failed_login_attempts: attempts,
+            ...(userRow.locked ? { locked: false, locked_until: null } : {}),
+          });
+        }
       }
 
       return null;
     }
 
-    if (userRow.locked) {
+    if (lockedNow) {
+      if (userRow.locked_until) {
+        const minutes = Math.max(
+          1,
+          Math.ceil((userRow.locked_until.getTime() - now.getTime()) / 60_000)
+        );
+        throw httpError(
+          403,
+          `Account is temporarily locked after too many failed login attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}, or reset your password.`
+        );
+      }
       throw httpError(
         403,
         'Account is locked due to too many failed login attempts. Please contact an administrator.'
@@ -92,10 +172,12 @@ export class UserService {
       throw httpError(403, 'Account is disabled. Please contact an administrator.');
     }
 
-    // Successful login - reset failed attempts and update last login
+    // Successful login - clear failed attempts (and any expired lock)
     await this.userRepository.update(userRow.id, {
       failed_login_attempts: 0,
-      last_login_at: new Date(),
+      locked: false,
+      locked_until: null,
+      last_login_at: now,
     });
 
     return { ...this.mapToUser(userRow), sessionVersion: userRow.session_version ?? 0 };
@@ -117,7 +199,7 @@ export class UserService {
    * temporary password and must choose their own at first login.
    */
   async createUser(data: NewUser, options: { mustChangePassword?: boolean } = {}): Promise<User> {
-    const hashedPassword = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
+    const hashedPassword = await this.hashNewPassword(data.password);
 
     const userRow = await this.userRepository.insert({
       username: data.username,
@@ -154,11 +236,12 @@ export class UserService {
     }
 
     const updated = await this.userRepository.updateAndRevokeSessions(row.id, {
-      password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
+      password: await this.hashNewPassword(newPassword),
       must_change_password: false,
       failed_login_attempts: 0,
     });
 
+    this.notify(row, { kind: 'password-changed' });
     return updated.session_version;
   }
 
@@ -173,11 +256,18 @@ export class UserService {
     newPassword: string,
     options: { mustChangePassword: boolean }
   ): Promise<void> {
-    await this.userRepository.updateAndRevokeSessions(userId, {
-      password: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
+    const row = await this.userRepository.updateAndRevokeSessions(userId, {
+      password: await this.hashNewPassword(newPassword),
       must_change_password: options.mustChangePassword,
       failed_login_attempts: 0,
       locked: false,
+      locked_until: null,
+    });
+
+    // mustChangePassword: an admin set a temporary password; otherwise the
+    // user reset it themselves through a reset link
+    this.notify(row, {
+      kind: options.mustChangePassword ? 'password-set-by-admin' : 'password-reset',
     });
   }
 
@@ -223,6 +313,31 @@ export class UserService {
   }
 
   async updateUser(id: string, data: Partial<UserRow>): Promise<void> {
-    await this.userRepository.update(id, data);
+    const before = await this.userRepository.findById(id);
+    const after = await this.userRepository.update(id, data);
+
+    // Tell both the old and the new address when the email changes, so a
+    // hijacked account can't quietly be pointed at someone else's mailbox.
+    const oldEmail = before?.email ?? null;
+    const newEmail = after.email ?? null;
+    if (before && (oldEmail ?? '').toLowerCase() !== (newEmail ?? '').toLowerCase()) {
+      this.notify(after, { kind: 'email-changed', newEmail }, oldEmail);
+      this.notify(after, { kind: 'email-changed', newEmail }, newEmail);
+    }
+  }
+
+  /** Check a user's current password (for re-authenticating sensitive changes). */
+  async verifyPassword(userId: string | number, password: string): Promise<boolean> {
+    const row = await this.userRepository.findById(userId);
+    return !!row && (await bcrypt.compare(password, row.password));
+  }
+
+  /** Admin: clear a lockout. */
+  async unlock(userId: string | number): Promise<void> {
+    await this.userRepository.update(userId, {
+      locked: false,
+      locked_until: null,
+      failed_login_attempts: 0,
+    });
   }
 }
