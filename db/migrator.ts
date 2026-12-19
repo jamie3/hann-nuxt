@@ -1,4 +1,5 @@
-import { Kysely, Migrator, FileMigrationProvider } from 'kysely';
+import type { Kysely } from 'kysely';
+import { Migrator, FileMigrationProvider } from 'kysely/migration';
 import { promises as fs } from 'fs';
 import path from 'path';
 
