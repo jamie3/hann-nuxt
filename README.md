@@ -39,7 +39,7 @@ Key environment variables (see `nuxt.config.ts` for defaults):
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `DATABASE_HOST` / `DATABASE_PORT` / `DATABASE_USER` / `DATABASE_PASSWORD` / `DATABASE_NAME` | PostgreSQL connection                                                  |
 | `DATABASE_CA_CERTIFICATE`                                                                   | Optional CA cert for TLS database connections                          |
-| `NUXT_SESSION_PASSWORD`                                                                     | Secret used by nuxt-auth-utils to seal sessions (min 32 chars)         |
+| `NUXT_APP_SECRET`                                                                           | Secret used by nuxt-auth-utils to seal sessions (min 32 chars)         |
 | `NUXT_TURNSTILE_SITE_KEY` / `NUXT_TURNSTILE_SECRET_KEY`                                     | Cloudflare Turnstile keys                                              |
 | `NUXT_TURNSTILE_ENABLED`                                                                    | Set to `false` to disable Turnstile locally                            |
 | `NUXT_PUBLIC_BASE_URL`                                                                      | Public base URL of the app                                             |
@@ -116,6 +116,9 @@ Security-related environment variables:
 - `CLOUDFLARE_ORIGIN_SECRET` — when set, every request except `GET /api/health` must carry
   this value in an `X-Origin-Secret` header, or it gets a 403 (see below). Unset = off.
 - `NUXT_PUBLIC_BASE_URL` — used to build password reset links in emails.
+- `NUXT_APP_SECRET` — required, 32+ characters (`openssl rand -base64 32`). Seals session
+  cookies. Replaces `NUXT_SESSION_PASSWORD`, which nuxt-auth-utils 0.6 no longer reads:
+  without it every signed-in request fails with a 500.
 
 ### Cloudflare-only origin
 

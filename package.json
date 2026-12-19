@@ -40,7 +40,7 @@
     "liquidjs": "^10.31.0",
     "mysql2": "^3.27.0",
     "nuxt": "^4.7.1",
-    "nuxt-auth-utils": "^0.5.34",
+    "nuxt-auth-utils": "^0.6.5",
     "pdfkit": "^0.17.2",
     "pg": "^8.23.1",
     "postmark": "^4.0.7",
