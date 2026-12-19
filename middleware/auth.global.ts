@@ -42,6 +42,15 @@ export default defineNuxtRouteMiddleware((to) => {
     return navigateTo({ path: '/change-password', query: { redirect: to.fullPath } });
   }
 
+  // Past the deadline to set up two-factor: nothing else until it's done
+  if (
+    user.value?.twoFactorSetupRequired &&
+    to.path !== '/two-factor/setup' &&
+    to.path !== '/logout'
+  ) {
+    return navigateTo({ path: '/two-factor/setup', query: { redirect: to.fullPath } });
+  }
+
   // If user is logged in and trying to access login page, redirect to home
   if (to.path === '/login') {
     return navigateTo('/');

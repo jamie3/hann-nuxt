@@ -15,6 +15,8 @@ import { useDB } from './db';
 export interface AuthState {
   id: number;
   mustChangePassword: boolean;
+  // Past the deadline to set up two-factor authentication without having done so
+  twoFactorSetupRequired: boolean;
 }
 
 export type SessionCheck =
@@ -40,6 +42,8 @@ interface AuthRow {
   is_deleted: boolean;
   session_version: number;
   must_change_password: boolean;
+  totp_enabled_at: Date | null;
+  two_factor_deadline: Date | null;
 }
 
 // Don't rewrite the cookie on every request: refresh lastSeenAt at most once
@@ -76,7 +80,14 @@ export function evaluateSession(
 
   return {
     status: 'ok',
-    user: { id: row.id, mustChangePassword: row.must_change_password },
+    user: {
+      id: row.id,
+      mustChangePassword: row.must_change_password,
+      twoFactorSetupRequired:
+        !row.totp_enabled_at &&
+        !!row.two_factor_deadline &&
+        row.two_factor_deadline.getTime() <= now,
+    },
     touch: now - lastSeenAt > Math.min(MAX_TOUCH_INTERVAL_MS, limits.idleMs / 10),
   };
 }
@@ -113,7 +124,15 @@ export async function checkSession(event: H3Event): Promise<SessionCheck> {
     const row = Number.isInteger(id)
       ? await useDB()
           .selectFrom('user')
-          .select(['id', 'disabled', 'is_deleted', 'session_version', 'must_change_password'])
+          .select([
+            'id',
+            'disabled',
+            'is_deleted',
+            'session_version',
+            'must_change_password',
+            'totp_enabled_at',
+            'two_factor_deadline',
+          ])
           .where('id', '=', id)
           .executeTakeFirst()
       : undefined;

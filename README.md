@@ -118,6 +118,8 @@ Security-related environment variables:
 - `NUXT_PUBLIC_BASE_URL` — used to build password reset links in emails.
 - `NUXT_PUBLIC_SESSION_IDLE_MINUTES` — sign users out after this many minutes without
   activity (default `60`). Enforced on the server.
+- `TWO_FACTOR_GRACE_DAYS` — days users have to set up two-factor authentication after their
+  first login without it (default `7`; `0` requires it immediately).
 - `NUXT_SESSION_MAX_AGE_HOURS` — sign users out this long after login, however active
   (default `12`, which is also the cookie's lifetime and so the upper limit).
 - `NUXT_APP_SECRET` — required, 32+ characters (`openssl rand -base64 32`). Seals session
@@ -170,6 +172,16 @@ value, then remove the old one.
 - New passwords are checked against Have I Been Pwned's breached-password list. Only the
   first 5 characters of the password's SHA-1 hash are sent; if the service can't be
   reached the password is accepted. Turn it off with `BREACHED_PASSWORD_CHECK=false`.
+- Two-factor authentication (an authenticator app such as Google Authenticator) is
+  required for all staff. At their first login after migration 030, users without it get
+  `TWO_FACTOR_GRACE_DAYS` (default 7) days to set it up; they're offered setup at each
+  login, and after the deadline they can't do anything else until it's done. Logging in
+  then takes the password and a 6-digit code (or one of 10 single-use recovery codes).
+  Wrong codes count toward the 15-minute lockout. The secret is stored encrypted with
+  `ENCRYPTION_KEY`; recovery codes are stored hashed.
+- A user who loses their phone logs in with a recovery code, or asks an admin to use
+  **Reset 2FA** in Settings (admins can't reset their own). Resetting signs them out and
+  they set it up again at their next login. Confirm who is asking before resetting.
 
 Build and preview locally:
 

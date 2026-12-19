@@ -25,7 +25,11 @@ export type SecurityEvent =
   | { kind: 'password-reset' }
   | { kind: 'password-set-by-admin' }
   | { kind: 'account-locked'; until: Date }
-  | { kind: 'email-changed'; newEmail: string | null };
+  | { kind: 'email-changed'; newEmail: string | null }
+  | { kind: 'two-factor-enabled' }
+  | { kind: 'two-factor-reset' }
+  | { kind: 'recovery-code-used'; remaining: number }
+  | { kind: 'recovery-codes-regenerated' };
 
 export interface SecurityNotifier {
   notify(
@@ -97,6 +101,7 @@ export class UserService {
       created_at: row.created_at.toISOString(),
       updated_at: row.updated_at.toISOString(),
       must_change_password: row.must_change_password ?? false,
+      two_factor_enabled: !!row.totp_enabled_at,
       roles: [],
     };
   }
@@ -113,7 +118,7 @@ export class UserService {
   async authenticateUser(
     username: string,
     password: string
-  ): Promise<(User & { sessionVersion: number }) | null> {
+  ): Promise<(User & { sessionVersion: number; twoFactorEnabled: boolean }) | null> {
     const userRow = await this.userRepository.findByUsername(username);
 
     if (!userRow) {
@@ -123,35 +128,61 @@ export class UserService {
 
     const isValidPassword = await bcrypt.compare(password, userRow.password);
     const now = new Date();
-    const lockedNow = isLockedNow(userRow, now);
 
     if (!isValidPassword) {
-      // Don't count attempts against accounts that are locked or disabled
-      if (!lockedNow && !userRow.disabled) {
-        // A temporary lock that has run out starts the count again
-        const previous = userRow.locked ? 0 : (userRow.failed_login_attempts ?? 0);
-        const attempts = previous + 1;
-
-        if (attempts >= LOCK_THRESHOLD) {
-          const until = new Date(now.getTime() + LOCK_DURATION_MS);
-          await this.userRepository.update(userRow.id, {
-            failed_login_attempts: attempts,
-            locked: true,
-            locked_until: until,
-          });
-          this.notify(userRow, { kind: 'account-locked', until });
-        } else {
-          await this.userRepository.update(userRow.id, {
-            failed_login_attempts: attempts,
-            ...(userRow.locked ? { locked: false, locked_until: null } : {}),
-          });
-        }
-      }
-
+      await this.registerFailure(userRow, now);
       return null;
     }
 
-    if (lockedNow) {
+    this.assertCanLogIn(userRow, now);
+
+    const twoFactorEnabled = !!userRow.totp_enabled_at;
+
+    // With two-factor on, the login isn't complete until the code is checked
+    // (completeLogin): clearing failed attempts here would let someone who
+    // knows the password re-enter it to get unlimited guesses at the code.
+    if (!twoFactorEnabled) {
+      await this.completeLogin(userRow.id, now);
+    }
+
+    return {
+      ...this.mapToUser(userRow),
+      sessionVersion: userRow.session_version ?? 0,
+      twoFactorEnabled,
+    };
+  }
+
+  /**
+   * Count a failed login attempt (wrong password or wrong two-factor code),
+   * locking the account temporarily after LOCK_THRESHOLD in a row.
+   */
+  private async registerFailure(userRow: UserRow, now: Date): Promise<void> {
+    // Don't count attempts against accounts that are locked or disabled
+    if (isLockedNow(userRow, now) || userRow.disabled) return;
+
+    // A temporary lock that has run out starts the count again
+    const previous = userRow.locked ? 0 : (userRow.failed_login_attempts ?? 0);
+    const attempts = previous + 1;
+
+    if (attempts >= LOCK_THRESHOLD) {
+      const until = new Date(now.getTime() + LOCK_DURATION_MS);
+      await this.userRepository.update(userRow.id, {
+        failed_login_attempts: attempts,
+        locked: true,
+        locked_until: until,
+      });
+      this.notify(userRow, { kind: 'account-locked', until });
+    } else {
+      await this.userRepository.update(userRow.id, {
+        failed_login_attempts: attempts,
+        ...(userRow.locked ? { locked: false, locked_until: null } : {}),
+      });
+    }
+  }
+
+  /** Throw a 403 if the account is locked or disabled. */
+  private assertCanLogIn(userRow: UserRow, now: Date): void {
+    if (isLockedNow(userRow, now)) {
       if (userRow.locked_until) {
         const minutes = Math.max(
           1,
@@ -171,16 +202,40 @@ export class UserService {
     if (userRow.disabled) {
       throw httpError(403, 'Account is disabled. Please contact an administrator.');
     }
+  }
 
-    // Successful login - clear failed attempts (and any expired lock)
-    await this.userRepository.update(userRow.id, {
+  /** A login succeeded: clear failed attempts (and any expired lock). */
+  async completeLogin(userId: string | number, now: Date = new Date()): Promise<void> {
+    await this.userRepository.update(userId, {
       failed_login_attempts: 0,
       locked: false,
       locked_until: null,
       last_login_at: now,
     });
+  }
 
-    return { ...this.mapToUser(userRow), sessionVersion: userRow.session_version ?? 0 };
+  /**
+   * Second step of a two-factor login: check the account can still log in
+   * (not locked, disabled or signed out everywhere since the password step)
+   * and return its row.
+   */
+  async getForSecondFactor(
+    userId: string | number,
+    sessionVersion: number,
+    now: Date = new Date()
+  ): Promise<UserRow | null> {
+    const row = await this.userRepository.findById(userId);
+    if (!row || row.is_deleted || !row.totp_enabled_at) return null;
+    if ((row.session_version ?? 0) !== sessionVersion) return null;
+    this.assertCanLogIn(row, now);
+    return row;
+  }
+
+  /** A wrong two-factor code counts like a wrong password. */
+  async recordFailedSecondFactor(userRow: UserRow, now: Date = new Date()): Promise<boolean> {
+    await this.registerFailure(userRow, now);
+    const updated = await this.userRepository.findById(userRow.id);
+    return !!updated && isLockedNow(updated, now);
   }
 
   async findUserByUsername(username: string): Promise<User | null> {

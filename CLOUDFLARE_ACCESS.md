@@ -74,7 +74,7 @@ In a private browser window:
 ## Notes
 
 - Staff now sign in twice: Access (once a day), then the app (with its own
-  password). That's intended: each guards against a
+  password and authenticator code). That's intended: each guards against a
   different failure.
 - To remove someone's access immediately, disable them in the app (Settings)
   **and** in Google Workspace; Access sessions last until their duration ends.

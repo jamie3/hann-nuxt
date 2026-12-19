@@ -42,6 +42,8 @@ const validRow = {
   is_deleted: false,
   session_version: 2,
   must_change_password: false,
+  totp_enabled_at: null,
+  two_factor_deadline: null,
 };
 
 describe('auth middleware', () => {
@@ -119,5 +121,25 @@ describe('auth middleware', () => {
     await expect(auth(event('/api/referrals'))).rejects.toMatchObject({
       data: { code: 'SESSION_EXPIRED' },
     });
+  });
+
+  it('blocks everything but two-factor setup once the setup deadline has passed', async () => {
+    state.row = { ...validRow, two_factor_deadline: new Date(Date.now() - 60_000) };
+    await expect(auth(event('/api/referrals'))).rejects.toMatchObject({
+      statusCode: 403,
+      data: { code: 'TWO_FACTOR_SETUP_REQUIRED' },
+    });
+    await expect(auth(event('/api/auth/2fa/setup'))).resolves.toBeUndefined();
+    await expect(auth(event('/api/auth/2fa/enable'))).resolves.toBeUndefined();
+  });
+
+  it('lets users in during the setup grace period', async () => {
+    state.row = { ...validRow, two_factor_deadline: new Date(Date.now() + 60_000) };
+    await expect(auth(event('/api/referrals'))).resolves.toBeUndefined();
+  });
+
+  it('lets the second login step through without a session', async () => {
+    state.session = {};
+    await expect(auth(event('/api/auth/login/verify'))).resolves.toBeUndefined();
   });
 });

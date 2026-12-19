@@ -121,6 +121,8 @@
             @submit="handlePasswordSubmit"
           />
         </div>
+
+        <TwoFactorCard />
       </div>
     </div>
   </div>

@@ -9,7 +9,20 @@ export default defineNuxtPlugin(() => {
 
   globalThis.$fetch = originalFetch.create({
     async onResponseError({ request, response }) {
-      if (response.status !== 401 || redirecting) return;
+      if (redirecting) return;
+
+      // The two-factor setup deadline passed during this session
+      if (response.status === 403 && response._data?.data?.code === 'TWO_FACTOR_SETUP_REQUIRED') {
+        redirecting = true;
+        await useUserSession()
+          .fetch()
+          .catch(() => {});
+        await navigateTo({ path: '/two-factor/setup', query: { redirect: useRoute().fullPath } });
+        redirecting = false;
+        return;
+      }
+
+      if (response.status !== 401) return;
 
       const url = typeof request === 'string' ? request : request.url;
       // Wrong password at login, or the session endpoint itself: not an expiry

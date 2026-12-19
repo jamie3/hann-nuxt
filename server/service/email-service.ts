@@ -33,6 +33,29 @@ export function describeSecurityEvent(event: SecurityEvent): { subject: string; 
         message:
           "Your account was locked after several failed login attempts. It unlocks automatically in 15 minutes. If you didn't make these attempts, someone may be trying to guess your password: consider resetting it.",
       };
+    case 'two-factor-enabled':
+      return {
+        subject: 'Two-factor authentication turned on',
+        message:
+          'Two-factor authentication was turned on for your account. You will need a code from your authenticator app each time you log in.',
+      };
+    case 'two-factor-reset':
+      return {
+        subject: 'Two-factor authentication was reset',
+        message:
+          'An administrator reset two-factor authentication for your account and you have been signed out. You will be asked to set it up again when you next log in.',
+      };
+    case 'recovery-code-used':
+      return {
+        subject: 'A recovery code was used to log in',
+        message: `A recovery code was used instead of your authenticator app to log in to your account. You have ${event.remaining} recovery code${event.remaining === 1 ? '' : 's'} left; you can create new ones from your profile.`,
+      };
+    case 'recovery-codes-regenerated':
+      return {
+        subject: 'New recovery codes were created',
+        message:
+          'New two-factor recovery codes were created for your account. Your old recovery codes no longer work.',
+      };
     case 'email-changed':
       return {
         subject: 'Your email address was changed',

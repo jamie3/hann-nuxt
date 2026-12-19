@@ -1,4 +1,5 @@
-import { getUserService } from '../../service';
+import { getTwoFactorService, getUserService } from '../../service';
+import { startLoginChallenge, startUserSession } from '../../utils/login-session';
 import { withErrorHandler } from '../../utils/error-handler';
 import { env } from '../../utils/env';
 import { rateLimit } from '../../utils/rate-limiter';
@@ -39,8 +40,6 @@ export default defineEventHandler(
     }
 
     const userService = getUserService();
-
-    // Authenticate user
     const user = await userService.authenticateUser(username, password);
 
     if (!user) {
@@ -50,33 +49,29 @@ export default defineEventHandler(
       });
     }
 
-    // Load the user's roles for client-side gating of admin features.
-    const roles = await userService.getRoles(user.id);
+    // Two-factor on: the password was right, now ask for the code
+    if (user.twoFactorEnabled) {
+      await startLoginChallenge(event, user.id, user.sessionVersion);
+      logger.info('Password accepted, awaiting two-factor code', { userId: user.id });
+      return { success: true, twoFactorRequired: true };
+    }
 
-    logger.info('User logged in', { userId: user.id, roles });
+    const twoFactorService = getTwoFactorService();
+    await twoFactorService.startGracePeriod(Number(user.id));
+    const twoFactor = await twoFactorService.getStatus(Number(user.id));
 
-    // Create session. sessionVersion is checked on every API request so the
-    // session can be revoked (see server/utils/session-auth.ts).
-    await replaceUserSession(event, {
-      user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        roles,
-        mustChangePassword: user.must_change_password,
-      },
-      secure: { sessionVersion: user.sessionVersion, lastSeenAt: Date.now() },
-      loggedInAt: Date.now(),
-    });
+    const roles = await startUserSession(event, user, user.sessionVersion);
+    logger.info('User logged in', { userId: user.id, roles, twoFactor: false });
 
     return {
       success: true,
-      user: {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-      },
+      user: { id: user.id, username: user.username, name: user.name },
       mustChangePassword: user.must_change_password,
+      // The client offers (or, past the deadline, requires) setting it up
+      twoFactorSetup: {
+        required: twoFactor.setupRequired,
+        deadline: twoFactor.deadline,
+      },
     };
   }, 'Login')
 );

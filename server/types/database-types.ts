@@ -222,8 +222,20 @@ export interface User {
   password: string;
   public_id: Generated<string>;
   session_version: Generated<number>;
+  totp_enabled_at: Timestamp | null;
+  totp_last_step: number | null;
+  totp_secret: string | null;
+  two_factor_deadline: Timestamp | null;
   updated_at: Generated<Timestamp>;
   username: string;
+}
+
+export interface UserRecoveryCode {
+  code_hash: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  used_at: Timestamp | null;
+  user_id: number;
 }
 
 export interface UserRole {
@@ -246,5 +258,6 @@ export interface DB {
   referral: Referral;
   referral_email: ReferralEmail;
   user: User;
+  user_recovery_code: UserRecoveryCode;
   user_role: UserRole;
 }

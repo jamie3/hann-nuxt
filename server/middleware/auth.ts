@@ -6,6 +6,8 @@ import { checkSession } from '../utils/session-auth';
 // against the decoded request path (no prefix matching).
 const PUBLIC_API_ROUTES = new Set([
   '/api/auth/login',
+  // Second login step (two-factor code); uses its own short-lived cookie
+  '/api/auth/login/verify',
   '/api/auth/logout',
   '/api/auth/forgot-password',
   '/api/auth/reset-password',
@@ -25,6 +27,13 @@ const PUBLIC_API_PATTERNS = [/^\/api\/billing\/[^/]+$/];
 
 // Routes still allowed while the user must change their password.
 const PASSWORD_CHANGE_ALLOWED_ROUTES = new Set(['/api/auth/change-password']);
+
+// Routes still allowed while the user must set up two-factor authentication.
+const TWO_FACTOR_SETUP_ALLOWED_ROUTES = new Set([
+  '/api/auth/2fa/status',
+  '/api/auth/2fa/setup',
+  '/api/auth/2fa/enable',
+]);
 
 /**
  * Decode the request path the same way h3's router does before matching
@@ -109,6 +118,15 @@ export default defineEventHandler(async (event) => {
       statusMessage: 'Password change required',
       message: 'You must change your password before continuing',
       data: { code: 'PASSWORD_CHANGE_REQUIRED' },
+    });
+  }
+
+  if (check.user.twoFactorSetupRequired && !TWO_FACTOR_SETUP_ALLOWED_ROUTES.has(path)) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'Two-factor setup required',
+      message: 'You must set up two-factor authentication before continuing',
+      data: { code: 'TWO_FACTOR_SETUP_REQUIRED' },
     });
   }
 });
