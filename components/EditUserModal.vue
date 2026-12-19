@@ -74,8 +74,33 @@
             </p>
           </div>
 
-          <!-- New Password (Optional) -->
+          <!-- Roles -->
           <div>
+            <span class="block text-sm font-medium text-gray-700 mb-1">Roles</span>
+            <label
+              v-for="role in ASSIGNABLE_ROLES"
+              :key="role.value"
+              class="flex items-start gap-2 py-1"
+            >
+              <input
+                v-model="selectedRoles"
+                type="checkbox"
+                :value="role.value"
+                :disabled="isSelf && role.value === 'admin'"
+                class="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>
+                <span class="text-sm text-gray-900">{{ role.label }}</span>
+                <span class="block text-xs text-gray-500">{{ role.description }}</span>
+              </span>
+            </label>
+            <p v-if="rolesChanged" class="mt-1 text-xs text-amber-600">
+              The user will be signed out so the new roles take effect.
+            </p>
+          </div>
+
+          <!-- New Password (Optional). Your own password is changed on your profile. -->
+          <div v-if="!isSelf">
             <label for="password" class="block text-sm font-medium text-gray-700 mb-1">
               New Password <span class="text-gray-500">(optional)</span>
             </label>
@@ -91,7 +116,8 @@
               {{ errors.password }}
             </p>
             <p v-else class="mt-1 text-xs text-gray-500">
-              Only fill this if you want to change the password
+              Sets a temporary password. The user is signed out and must choose a new password at
+              their next login.
             </p>
           </div>
         </div>
@@ -128,6 +154,8 @@ import { useForm, useField } from 'vee-validate';
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
 import type { User } from '~/server/types/user-types';
+import { ASSIGNABLE_ROLES } from '~/types/roles';
+import { passwordSchema } from '~/utils/passwordPolicy';
 
 interface Props {
   modelValue: boolean;
@@ -146,11 +174,7 @@ const schema = toTypedSchema(
     name: z.string().optional(),
     username: z.string().min(3, 'Username must be at least 3 characters'),
     email: z.string().email('Invalid email address').optional(),
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .optional()
-      .or(z.literal('')),
+    password: passwordSchema.optional().or(z.literal('')),
   })
 );
 
@@ -167,6 +191,19 @@ const { value: password } = useField<string>('password');
 
 const errorMessage = ref('');
 
+const { user: sessionUser } = useUserSession();
+const isSelf = computed(() => !!props.user && sessionUser.value?.id === props.user.id);
+
+const { setRoles } = useUsers();
+const selectedRoles = ref<string[]>([]);
+const rolesChanged = computed(() => {
+  const original = props.user?.roles ?? [];
+  return (
+    original.length !== selectedRoles.value.length ||
+    original.some((r) => !selectedRoles.value.includes(r))
+  );
+});
+
 // Watch for user prop changes to populate form
 watch(
   () => props.user,
@@ -178,6 +215,7 @@ watch(
         email: newUser.email || '',
         password: '',
       });
+      selectedRoles.value = [...(newUser.roles ?? [])];
     }
   },
   { immediate: true }
@@ -202,7 +240,7 @@ const onSubmit = handleSubmit(async (values) => {
     };
 
     // Only include password if it was provided
-    if (values.password && values.password.length > 0) {
+    if (!isSelf.value && values.password && values.password.length > 0) {
       updateData.password = values.password;
     }
 
@@ -210,6 +248,10 @@ const onSubmit = handleSubmit(async (values) => {
       method: 'POST',
       body: updateData,
     });
+
+    if (rolesChanged.value) {
+      await setRoles(props.user.id, selectedRoles.value);
+    }
 
     emit('updated');
     closeModal();

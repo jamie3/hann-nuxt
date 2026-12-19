@@ -1,7 +1,7 @@
+// Never include the password hash here: User objects are returned to clients.
 export interface User {
   id: string;
   username: string;
-  password: string;
   name: string | null;
   email: string | null;
   locked: boolean;
@@ -11,6 +11,7 @@ export interface User {
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
+  must_change_password: boolean;
   roles: string[];
 }
 

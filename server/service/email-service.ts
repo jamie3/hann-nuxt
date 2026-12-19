@@ -196,6 +196,41 @@ export class EmailService {
   }
 
   /**
+   * Send a "forgot password" link to a staff user. Not logged to
+   * referral_email (it isn't about a referral), and the link is never logged.
+   */
+  async sendPasswordReset(params: {
+    to: string;
+    name: string | null;
+    username: string;
+    resetUrl: string;
+    expiresAt: Date;
+  }): Promise<void> {
+    if (!this.client) {
+      throw new Error('Postmark client not initialized. Email sending is disabled.');
+    }
+
+    const htmlBody = await renderEmailTemplate('password-reset', {
+      name: params.name || params.username,
+      username: params.username,
+      reset_url: params.resetUrl,
+      expires_in: '1 hour',
+    });
+
+    const response = await this.client.sendEmail({
+      From: env.EMAIL_FROM,
+      To: params.to,
+      Subject: 'Reset your password',
+      MessageStream: 'outbound',
+      HtmlBody: htmlBody,
+      Tag: 'password-reset',
+      TrackLinks: postmark.Models.LinkTrackingOptions.None,
+    });
+
+    logger.info('Password reset email sent via Postmark', { messageId: response.MessageID });
+  }
+
+  /**
    * Send a custom (template-generated) email to a recipient and log it.
    * Used by the manual "generate email" flow on the referral page.
    */

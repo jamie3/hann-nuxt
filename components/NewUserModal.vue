@@ -77,7 +77,7 @@
           <!-- Password -->
           <div>
             <label for="password" class="block text-sm font-medium text-gray-700 mb-1">
-              Password <span class="text-red-500">*</span>
+              Temporary Password <span class="text-red-500">*</span>
             </label>
             <input
               v-model="password"
@@ -88,6 +88,9 @@
             />
             <p v-if="errors.password" class="mt-1 text-sm text-red-500">
               {{ errors.password }}
+            </p>
+            <p v-else class="mt-1 text-xs text-gray-500">
+              The user must choose a new password when they first log in.
             </p>
           </div>
         </div>
@@ -123,12 +126,13 @@
 import { useForm, useField } from 'vee-validate';
 import { toTypedSchema } from '@vee-validate/zod';
 import { z } from 'zod';
+import { passwordSchema } from '~/utils/passwordPolicy';
 
 interface Props {
   modelValue: boolean;
 }
 
-const props = defineProps<Props>();
+defineProps<Props>();
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   created: [];
@@ -140,7 +144,7 @@ const schema = toTypedSchema(
     name: z.string().min(1, 'Full name is required'),
     username: z.string().min(3, 'Username must be at least 3 characters'),
     email: z.string().email('Invalid email address'),
-    password: z.string().min(8, 'Password must be at least 8 characters'),
+    password: passwordSchema,
   })
 );
 

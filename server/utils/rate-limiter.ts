@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3';
 import { logger } from '../lib/logger';
+import { getClientIp } from './client-ip';
 
 interface RateLimitEntry {
   timestamps: number[];
@@ -21,18 +22,6 @@ setInterval(() => {
     }
   }
 }, CLEANUP_INTERVAL_MS);
-
-/**
- * Resolve the best available client IP from the H3 event.
- */
-function getClientIp(event: H3Event): string {
-  const req = event.node.req;
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    return (Array.isArray(forwarded) ? forwarded[0] : forwarded.split(',')[0]).trim();
-  }
-  return (req.headers['x-real-ip'] as string | undefined) || req.socket?.remoteAddress || 'unknown';
-}
 
 /**
  * Apply a sliding-window rate limit to the current request.

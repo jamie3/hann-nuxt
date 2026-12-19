@@ -3,13 +3,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
 
-  modules: ['@nuxtjs/tailwindcss', 'nuxt-auth-utils', '@nuxtjs/turnstile'],
-
-  nitro: {
-    experimental: {
-      bodySizeLimit: '500mb',
-    } as any,
-  },
+  modules: ['@nuxtjs/tailwindcss', 'nuxt-auth-utils', '@nuxtjs/turnstile', '@nuxt/eslint'],
 
   turnstile: {
     siteKey: process.env.NUXT_TURNSTILE_SITE_KEY || '',

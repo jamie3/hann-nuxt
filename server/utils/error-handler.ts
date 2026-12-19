@@ -1,4 +1,4 @@
-import { H3Event, H3Error } from 'h3';
+import type { H3Event } from 'h3';
 import { logger } from '../lib/logger';
 
 /**

@@ -2,8 +2,14 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Liquid } from 'liquidjs';
 
-// Initialize Liquid engine
-const liquid = new Liquid();
+// HTML-escaping engine: every {{ output }} is escaped by default, so values
+// that come from the public referral forms (names, presenting issues, ...)
+// cannot inject markup or scripts into emails or the staff UI. Template
+// authors can still opt out per-output with the `raw` filter.
+const liquid = new Liquid({ outputEscape: 'escape' });
+
+// Non-escaping engine, only for plain-text output such as email subjects.
+const plainTextLiquid = new Liquid();
 
 /**
  * Load and render an email template using Liquid
@@ -25,11 +31,15 @@ export async function renderEmailTemplate(
  * Supports nested variables such as {{ referral.first_name }}.
  * @param templateString - The raw template source
  * @param data - Data to inject into the template
+ * @param options.plainText - Render without HTML escaping (only for plain-text
+ *   output such as email subjects; never for HTML bodies)
  * @returns Rendered string
  */
 export async function renderTemplateString(
   templateString: string,
-  data: Record<string, any>
+  data: Record<string, any>,
+  options: { plainText?: boolean } = {}
 ): Promise<string> {
-  return await liquid.parseAndRender(templateString, data);
+  const engine = options.plainText ? plainTextLiquid : liquid;
+  return await engine.parseAndRender(templateString, data);
 }

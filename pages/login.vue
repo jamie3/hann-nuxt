@@ -55,6 +55,12 @@
           {{ isSubmitting ? 'Logging in...' : 'Login' }}
         </button>
       </form>
+
+      <p class="mt-6 text-center text-sm">
+        <NuxtLink to="/forgot-password" class="text-blue-600 hover:text-blue-800">
+          Forgot your password?
+        </NuxtLink>
+      </p>
     </div>
   </div>
 </template>

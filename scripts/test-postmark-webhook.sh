@@ -5,7 +5,12 @@
 
 # Configuration
 API_URL="${1:-http://localhost:3000/api/webhooks/postmark}"
-API_KEY="${2:-5384883d-1ffd-41cd-95a7-b0900be2ba66}"
+API_KEY="${2:-$POSTMARK_WEBHOOK_API_KEY}"
+
+if [ -z "$API_KEY" ]; then
+  echo "Usage: $0 [url] <api-key>  (or set POSTMARK_WEBHOOK_API_KEY)" >&2
+  exit 1
+fi
 
 echo "Testing Postmark Webhook Endpoint"
 echo "URL: $API_URL"

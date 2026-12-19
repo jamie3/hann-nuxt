@@ -1,49 +1,39 @@
-import { UserRepository } from '~/server/repository/user-repository';
-import { useDB } from '~/server/utils/db';
+import { getUserService } from '~/server/service';
+import { requireAdmin, ADMIN_ROLE } from '~/server/utils/require-admin';
+import { withErrorHandler } from '~/server/utils/error-handler';
+import { logger } from '~/server/lib/logger';
 
-export default defineEventHandler(async (event) => {
-  try {
-    // Get user ID from route params
-    const userId = getRouterParam(event, 'id');
+/** Admin: disable or re-enable a user. Disabling signs them out everywhere. */
+export default defineEventHandler(
+  withErrorHandler(async (event) => {
+    const admin = await requireAdmin(event);
+    const userId = getRouterParam(event, 'id') ?? '';
 
-    if (!userId) {
-      throw createError({
-        statusCode: 400,
-        message: 'User ID is required',
-      });
-    }
-
-    const db = useDB();
-    const userRepository = new UserRepository(db);
-
-    // Get the current user
-    const user = await userRepository.findById(userId);
-
+    const userService = getUserService();
+    const user = await userService.findUserById(userId);
     if (!user) {
-      throw createError({
-        statusCode: 404,
-        message: 'User not found',
-      });
+      throw createError({ statusCode: 404, message: 'User not found' });
     }
 
-    // Toggle the disabled status
-    const newDisabledStatus = !user.disabled;
+    const disable = !user.disabled;
 
-    // Update the user
-    await userRepository.update(userId, {
-      disabled: newDisabledStatus,
-    });
+    if (disable) {
+      if (String(admin.id) === user.id) {
+        throw createError({ statusCode: 400, message: 'You cannot disable your own account' });
+      }
+      const roles = await userService.getRoles(userId);
+      if (roles.includes(ADMIN_ROLE) && (await userService.countActiveWithRole(ADMIN_ROLE)) <= 1) {
+        throw createError({ statusCode: 400, message: 'You cannot disable the last admin' });
+      }
+    }
+
+    await userService.setDisabled(userId, disable);
+    logger.info(disable ? 'User disabled' : 'User enabled', { userId, by: admin.id });
 
     return {
       success: true,
-      message: `User ${newDisabledStatus ? 'disabled' : 'enabled'} successfully`,
-      disabled: newDisabledStatus,
+      message: `User ${disable ? 'disabled' : 'enabled'} successfully`,
+      disabled: disable,
     };
-  } catch (error: any) {
-    console.error('Error toggling user disabled status:', error);
-    throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || 'Failed to toggle user disabled status',
-    });
-  }
-});
+  }, 'Toggle user disabled')
+);

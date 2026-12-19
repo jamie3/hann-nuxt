@@ -77,15 +77,11 @@ export const useClinicalNotes = () => {
     sessionDate: string;
     content: string;
   }) => {
-    try {
-      const response = await $fetch('/api/clinical-notes/create', {
-        method: 'POST',
-        body: data,
-      });
-      return response;
-    } catch (err: any) {
-      throw err;
-    }
+    const response = await $fetch('/api/clinical-notes/create', {
+      method: 'POST',
+      body: data,
+    });
+    return response;
   };
 
   return {

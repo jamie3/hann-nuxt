@@ -1,11 +1,10 @@
-import {
+import type {
   ReferralRepository,
-  ReferralRow,
   ReferralInsert,
   ReferralUpdate,
   ReferralRowWithAssignedUser,
 } from '../repository/referral-repository';
-import { FileRepository } from '../repository/file-repository';
+import type { FileRepository } from '../repository/file-repository';
 import { differenceInYears } from 'date-fns';
 import type { Referral, NewReferral } from '../types/referral-types';
 import { pdfService } from './pdf-service';
@@ -397,7 +396,7 @@ export class ReferralService {
       return this.mapToReferral(updatedRow!);
     } catch (error) {
       logger.error('Failed to merge referrals', { error, primaryId, secondaryId });
-      throw new Error('Failed to merge referrals. Please try again.');
+      throw new Error('Failed to merge referrals. Please try again.', { cause: error });
     }
   }
 }

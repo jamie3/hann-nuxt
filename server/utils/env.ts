@@ -7,7 +7,8 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   // Postmark Configuration
-  POSTMARK_WEBHOOK_API_KEY: z.string().default('5384883d-1ffd-41cd-95a7-b0900be2ba66'),
+  // No default: if unset, the webhook endpoint rejects all requests.
+  POSTMARK_WEBHOOK_API_KEY: z.string().min(1).optional(),
   POSTMARK_SERVER_API_TOKEN: z.string().optional(),
 
   // Email Configuration

@@ -18,8 +18,8 @@ Things to do during the migration
 - The Migate Mysql script when fetching new referrals sets the status to open not new.
 - (Fixed) Age at Referral is showing 0 years for https://clients.hannwellness.com/referrals/2538
 - (Fixed) Referral PDF is missing address
-- Fix this error Dec 24 13:18:23 2025-12-24 13:18:23 [[33mwarn[39m]: Unauthorized API access attempt {"service":"hann-nuxt","url":"/api/\_auth/session","sourceIp":""}
-- Logout results in Logout Failed error
+- (Fixed) Fix this error Dec 24 13:18:23 2025-12-24 13:18:23 [[33mwarn[39m]: Unauthorized API access attempt {"service":"hann-nuxt","url":"/api/\_auth/session","sourceIp":""}
+- (Fixed) Logout results in Logout Failed error
 
 # New Features
 
@@ -53,17 +53,17 @@ Things to do during the migration
 - (Completed) Merge Referral
 - (Completed) New Referral Type
 - (In Progress) History of emails sent
-- Whitelist cloudflare IPs
+- (Completed) Whitelist cloudflare IPs (origin secret header; see README)
 - Clinical Note should track which user created it. Print this in the PDF and the clinical note card.
 - Track open / closes (see existing DB)
 - Print all the Clinical Notes in PDF a cronilogical order
 - When clicking "View Referral" in email and not logged in it should have a redirectTo url
 - Format phone number
 - Format Postal Code
-- Disable User
-- Forgot password
-- Change password on login
-- User Roles
+- (Completed) Disable User
+- (Completed) Forgot password
+- (Completed) Change password on login
+- (Completed) User Roles
 - Dark Mode
 - Referrals page make the drop downs more colourful (eg. badges, icons)
 - Maintain State of Referral page in Local storage?

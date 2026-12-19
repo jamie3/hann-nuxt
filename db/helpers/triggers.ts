@@ -1,4 +1,5 @@
-import { Kysely, sql } from 'kysely';
+import type { Kysely } from 'kysely';
+import { sql } from 'kysely';
 
 export async function createUpdatedAtTrigger(db: Kysely<any>, tableName: string): Promise<void> {
   // Create the function if it doesn't exist

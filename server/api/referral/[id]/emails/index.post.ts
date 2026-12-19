@@ -72,7 +72,10 @@ export default defineEventHandler(
         throw createError({ statusCode: 404, message: 'Template not found' });
       }
       const context = await buildTemplateContext(event, referral);
-      if (subject == null) subject = await renderTemplateString(template.subject, context);
+      if (subject == null)
+        subject = await renderTemplateString(template.subject, context, {
+          plainText: true,
+        });
       if (emailBody == null) emailBody = await renderTemplateString(template.body, context);
     }
 

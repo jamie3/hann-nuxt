@@ -1,7 +1,7 @@
 import { ReferralRepository } from '~/server/repository/referral-repository';
 import { useDB } from '~/server/utils/db';
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async () => {
   try {
     const db = useDB();
     const referralRepository = new ReferralRepository(db);

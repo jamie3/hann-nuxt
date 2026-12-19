@@ -28,10 +28,20 @@ export const useUsers = () => {
     }
   };
 
+  const setRoles = async (userId: string, roles: string[]) => {
+    await $fetch(`/api/users/${userId}/roles`, { method: 'PUT', body: { roles } });
+  };
+
+  const toggleDisabled = async (userId: string) => {
+    await $fetch(`/api/users/${userId}/toggle-disabled`, { method: 'POST' });
+  };
+
   return {
     users: readonly(users),
     loading: readonly(loading),
     error: readonly(error),
     getUsers,
+    setRoles,
+    toggleDisabled,
   };
 };

@@ -49,6 +49,16 @@ export interface CreditCard {
   updated_at: Generated<Timestamp>;
 }
 
+export interface CreditCardAccessLog {
+  action: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  ip_address: string | null;
+  referral_id: number;
+  user_agent: string | null;
+  user_id: number | null;
+}
+
 export interface EmailTemplate {
   body: string;
   created_at: Generated<Timestamp>;
@@ -111,6 +121,16 @@ export interface OriginalClinicalNote {
   session_date: Timestamp | null;
   updated: Generated<Timestamp>;
   version: Int8 | null;
+}
+
+export interface PasswordResetToken {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<number>;
+  requested_ip: string | null;
+  token_hash: string;
+  used_at: Timestamp | null;
+  user_id: number;
 }
 
 export interface Referral {
@@ -196,9 +216,11 @@ export interface User {
   is_deleted: Generated<boolean>;
   last_login_at: Timestamp | null;
   locked: Generated<boolean>;
+  must_change_password: Generated<boolean>;
   name: string | null;
   password: string;
   public_id: Generated<string>;
+  session_version: Generated<number>;
   updated_at: Generated<Timestamp>;
   username: string;
 }
@@ -214,10 +236,12 @@ export interface UserRole {
 export interface DB {
   clinical_note: ClinicalNote;
   credit_card: CreditCard;
+  credit_card_access_log: CreditCardAccessLog;
   email_template: EmailTemplate;
   file: File;
   original_clients: OriginalClients;
   original_clinical_note: OriginalClinicalNote;
+  password_reset_token: PasswordResetToken;
   referral: Referral;
   referral_email: ReferralEmail;
   user: User;

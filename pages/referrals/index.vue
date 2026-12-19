@@ -385,7 +385,7 @@
             </tr>
           </thead>
           <tbody class="bg-white divide-y divide-gray-200">
-            <tr v-for="(referral, index) in referrals" :key="referral.id" class="hover:bg-gray-50">
+            <tr v-for="referral in referrals" :key="referral.id" class="hover:bg-gray-50">
               <td class="px-6 py-4 whitespace-nowrap">
                 <input
                   type="checkbox"
@@ -1184,7 +1184,7 @@ const displayedPages = computed(() => {
   const pages = [];
   const maxPagesToShow = 5;
   let startPage = Math.max(1, currentPage.value - Math.floor(maxPagesToShow / 2));
-  let endPage = Math.min(totalPages.value, startPage + maxPagesToShow - 1);
+  const endPage = Math.min(totalPages.value, startPage + maxPagesToShow - 1);
 
   // Adjust start if we're near the end
   if (endPage - startPage < maxPagesToShow - 1) {

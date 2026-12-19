@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
-import { Referral } from '../types/referral-types';
-import { ClinicalNote } from '../types/clinical-note-types';
+import type { Referral } from '../types/referral-types';
+import type { ClinicalNote } from '../types/clinical-note-types';
 import { formatDate } from '../../utils/dateTimeUtils';
 
 export class PDFService {
@@ -52,7 +52,7 @@ export class PDFService {
         doc.text('  ');
         doc.text('  ');
         doc.text('  ');
-      } catch (error) {
+      } catch {
         // Header image not found, skip
         doc.text('  ');
         doc.text('  ');
@@ -267,7 +267,7 @@ export class PDFService {
         doc.text('  ');
         doc.text('  ');
         doc.text('  ');
-      } catch (error) {
+      } catch {
         // Header image not found, skip
         doc.text('  ');
         doc.text('  ');

@@ -254,7 +254,7 @@ Then reload VSCode window (Cmd/Ctrl + Shift + P → "Reload Window")
 Make sure you have a session secret set. nuxt-auth-utils will auto-generate one in development, but for production, set:
 
 ```env
-NUXT_SESSION_PASSWORD=your-secret-key-here-min-32-chars
+NUXT_APP_SECRET=your-secret-key-here-min-32-chars
 ```
 
 ## Next Steps

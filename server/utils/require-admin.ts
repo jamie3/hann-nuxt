@@ -52,3 +52,27 @@ export async function requireAdmin(event: H3Event) {
 
   return session.user;
 }
+
+/**
+ * Ensure the current session belongs to either an admin or the user identified
+ * by `targetUserId` (e.g. a user editing their own profile).
+ *
+ * Throws 401 if there is no session and 403 otherwise.
+ */
+export async function requireAdminOrSelf(event: H3Event, targetUserId: string | number) {
+  const session = await getUserSession(event);
+
+  if (!session || !session.user) {
+    throw createError({
+      statusCode: 401,
+      message: 'You must be logged in to access this resource',
+    });
+  }
+
+  const userId = (session.user as { id: number | string }).id;
+  if (String(userId) === String(targetUserId)) {
+    return session.user;
+  }
+
+  return await requireAdmin(event);
+}

@@ -38,6 +38,10 @@
             @input="formatCardNumber"
             class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
+          <p v-if="existingCard && !existingCard.card_number" class="mt-1 text-xs text-gray-500">
+            Enter the full card number. To edit the existing number instead, view the card details
+            first.
+          </p>
         </div>
 
         <!-- Expiry and CVV -->
@@ -143,7 +147,7 @@ watch(
 const formatCardNumber = (event: Event) => {
   const input = event.target as HTMLInputElement;
   // Remove all non-digit characters
-  let value = input.value.replace(/\D/g, '');
+  const value = input.value.replace(/\D/g, '');
 
   // Add spaces every 4 digits
   const parts = value.match(/.{1,4}/g);

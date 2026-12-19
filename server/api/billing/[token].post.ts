@@ -4,6 +4,7 @@ import { encrypt } from '~/server/utils/encryption';
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
 import { logger } from '~/server/lib/logger';
 import { rateLimit } from '~/server/utils/rate-limiter';
+import { logCardAccess } from '~/server/utils/card-audit';
 
 const creditCardSchema = z.object({
   cardNumber: z.string().min(13).max(19),
@@ -98,6 +99,8 @@ export default defineEventHandler(async (event) => {
       })
       .where('id', '=', referral.id)
       .execute();
+
+    await logCardAccess(event, { referralId: referral.id, action: 'billing_link_save' });
 
     logger.info('Credit card saved via billing token', { referralId: referral.id });
 

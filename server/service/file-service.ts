@@ -1,4 +1,4 @@
-import { FileRepository, FileRow, FileInsert } from '../repository/file-repository';
+import type { FileRepository, FileRow, FileInsert } from '../repository/file-repository';
 import type { File, NewFile, FileMetadata } from '../types/file-types';
 
 export class FileService {

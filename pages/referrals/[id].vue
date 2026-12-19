@@ -572,7 +572,9 @@
                   v-if="creditCard"
                   @click="toggleCardVisibility"
                   class="p-2 text-gray-600 hover:text-gray-800"
-                  title="Toggle card visibility"
+                  :title="
+                    showFullCard ? 'Hide card details' : 'View card details (password required)'
+                  "
                 >
                   <svg
                     v-if="showFullCard"
@@ -639,7 +641,7 @@
               <div>
                 <dt class="text-sm font-medium text-gray-500">Card Number</dt>
                 <dd class="mt-1 text-sm text-gray-900 font-mono">
-                  {{ showFullCard ? creditCard.card_number : creditCard.card_number_masked }}
+                  {{ showFullCard ? revealedCard?.card_number : creditCard.card_number_masked }}
                 </dd>
               </div>
               <div class="grid grid-cols-2 gap-4">
@@ -658,7 +660,7 @@
                 <div>
                   <dt class="text-sm font-medium text-gray-500">CVV</dt>
                   <dd class="mt-1 text-sm text-gray-900">
-                    {{ showFullCard ? creditCard.cvv : '•••' }}
+                    {{ showFullCard ? revealedCard?.cvv || '—' : creditCard.has_cvv ? '•••' : '—' }}
                   </dd>
                 </div>
               </div>
@@ -981,14 +983,14 @@
     <!-- Delete Modal -->
     <DeleteReferralModal
       v-model="showDeleteModal"
-      :referralId="id"
+      :referral-id="id"
       @deleted="handleReferralDeleted"
     />
 
     <!-- New Clinical Note Modal -->
     <NewClinicalNoteModal
       v-model="showNewNoteModal"
-      :referralId="id"
+      :referral-id="id"
       @created="handleNoteCreated"
     />
 
@@ -1006,15 +1008,21 @@
     <!-- Edit Credit Card Modal -->
     <EditCreditCardModal
       v-model="showEditCardModal"
-      :referralId="id"
-      :existingCard="creditCard"
+      :referral-id="id"
+      :existing-card="revealedCard ? { ...creditCard, ...revealedCard } : creditCard"
       @saved="handleCreditCardSaved"
     />
 
     <!-- Delete Credit Card Modal -->
+    <RevealCreditCardModal
+      v-model="showRevealCardModal"
+      :referral-id="id"
+      @revealed="handleCardRevealed"
+    />
+
     <DeleteCreditCardModal
       v-model="showDeleteCardModal"
-      :referralId="id"
+      :referral-id="id"
       @deleted="handleCreditCardDeleted"
     />
 
@@ -1028,7 +1036,7 @@
     <!-- Merge Referral Modal -->
     <MergeReferralModal
       v-model="showMergeModal"
-      :currentReferral="referral"
+      :current-referral="referral"
       @merged="handleReferralMerged"
     />
 
@@ -1230,7 +1238,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate, formatDateTimeFull } from '~/utils/dateTimeUtils';
+import { formatDate } from '~/utils/dateTimeUtils';
+import type { RevealedCreditCard } from '~/composables/useCreditCard';
 
 definePageMeta({
   layout: 'default',
@@ -1351,9 +1360,27 @@ const showEditCardModal = ref(false);
 const showDeleteCardModal = ref(false);
 
 // Credit card state
+// Masked card info (last 4 + expiry). Full details are only fetched on demand
+// via the password-protected, audit-logged reveal endpoint.
 const creditCard = ref<any>(null);
 const creditCardLoading = ref(false);
-const showFullCard = ref(false);
+const revealedCard = ref<RevealedCreditCard | null>(null);
+const showFullCard = computed(() => !!revealedCard.value);
+const showRevealCardModal = ref(false);
+
+// Revealed card details are hidden again automatically after this long
+const REVEAL_TIMEOUT_MS = 60_000;
+let revealTimer: ReturnType<typeof setTimeout> | null = null;
+
+const hideCardDetails = () => {
+  revealedCard.value = null;
+  if (revealTimer) {
+    clearTimeout(revealTimer);
+    revealTimer = null;
+  }
+};
+
+onBeforeUnmount(hideCardDetails);
 
 // Returns true when the card's MM/YY expiry is in the past
 const isCardExpired = computed(() => {
@@ -1660,7 +1687,17 @@ const loadCreditCard = async () => {
 };
 
 const toggleCardVisibility = () => {
-  showFullCard.value = !showFullCard.value;
+  if (showFullCard.value) {
+    hideCardDetails();
+  } else {
+    showRevealCardModal.value = true;
+  }
+};
+
+const handleCardRevealed = (card: RevealedCreditCard) => {
+  hideCardDetails();
+  revealedCard.value = card;
+  revealTimer = setTimeout(hideCardDetails, REVEAL_TIMEOUT_MS);
 };
 
 const openEditCardModal = () => {
@@ -1668,6 +1705,7 @@ const openEditCardModal = () => {
 };
 
 const handleCreditCardSaved = async () => {
+  hideCardDetails();
   await loadCreditCard();
 };
 
@@ -1678,7 +1716,7 @@ const handleDeleteCreditCard = () => {
 const handleCreditCardDeleted = () => {
   // Clear the credit card data
   creditCard.value = null;
-  showFullCard.value = false;
+  hideCardDetails();
 };
 
 // Load credit card on mount

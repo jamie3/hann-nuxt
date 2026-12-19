@@ -29,75 +29,55 @@ export const useReferral = () => {
   };
 
   const openReferral = async (id: string) => {
-    try {
-      const response = await $fetch<ReferralResponse>(`/api/referral/${id}/open`, {
-        method: 'POST',
-      });
+    const response = await $fetch<ReferralResponse>(`/api/referral/${id}/open`, {
+      method: 'POST',
+    });
 
-      if (response.success && response.referral) {
-        referral.value = response.referral;
-      }
-      return response;
-    } catch (err: any) {
-      throw err;
+    if (response.success && response.referral) {
+      referral.value = response.referral;
     }
+    return response;
   };
 
   const closeReferral = async (id: string) => {
-    try {
-      const response = await $fetch<ReferralResponse>(`/api/referral/${id}/close`, {
-        method: 'POST',
-      });
+    const response = await $fetch<ReferralResponse>(`/api/referral/${id}/close`, {
+      method: 'POST',
+    });
 
-      if (response.success && response.referral) {
-        referral.value = response.referral;
-      }
-      return response;
-    } catch (err: any) {
-      throw err;
+    if (response.success && response.referral) {
+      referral.value = response.referral;
     }
+    return response;
   };
 
   const archiveReferral = async (id: string) => {
-    try {
-      const response = await $fetch<ReferralResponse>(`/api/referral/${id}/archive`, {
-        method: 'POST',
-      });
+    const response = await $fetch<ReferralResponse>(`/api/referral/${id}/archive`, {
+      method: 'POST',
+    });
 
-      if (response.success && response.referral) {
-        referral.value = response.referral;
-      }
-      return response;
-    } catch (err: any) {
-      throw err;
+    if (response.success && response.referral) {
+      referral.value = response.referral;
     }
+    return response;
   };
 
   const deleteReferral = async (id: string) => {
-    try {
-      const response = await $fetch(`/api/referral/${id}/delete`, {
-        method: 'POST',
-      });
-      return response;
-    } catch (err: any) {
-      throw err;
-    }
+    const response = await $fetch(`/api/referral/${id}/delete`, {
+      method: 'POST',
+    });
+    return response;
   };
 
   const updateReferral = async (id: string, data: any) => {
-    try {
-      const response = await $fetch<ReferralResponse>(`/api/referral/${id}/update`, {
-        method: 'POST',
-        body: data,
-      });
+    const response = await $fetch<ReferralResponse>(`/api/referral/${id}/update`, {
+      method: 'POST',
+      body: data,
+    });
 
-      if (response.success && response.referral) {
-        referral.value = response.referral;
-      }
-      return response;
-    } catch (err: any) {
-      throw err;
+    if (response.success && response.referral) {
+      referral.value = response.referral;
     }
+    return response;
   };
 
   return {
