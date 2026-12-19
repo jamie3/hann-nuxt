@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '~/server/utils/auth-audit';
 import { getUserService } from '~/server/service';
 import { requireAdmin, ADMIN_ROLE } from '~/server/utils/require-admin';
 import { withErrorHandler } from '~/server/utils/error-handler';
@@ -43,6 +44,12 @@ export default defineEventHandler(
 
     await userService.setRoles(userId, roles);
     logger.info('User roles changed', { userId, from: current, to: roles, by: admin.id });
+    recordAuthEvent(event, 'user.roles_changed', {
+      userId,
+      actorId: admin.id,
+      username: user.username,
+      details: { from: current, to: roles },
+    });
 
     return { success: true, roles };
   }, 'Set user roles')

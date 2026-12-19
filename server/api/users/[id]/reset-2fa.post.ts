@@ -1,4 +1,5 @@
 import { getTwoFactorService } from '~/server/service';
+import { recordAuthEvent } from '~/server/utils/auth-audit';
 import { requireAdmin } from '~/server/utils/require-admin';
 import { withErrorHandler } from '~/server/utils/error-handler';
 import { logger } from '~/server/lib/logger';
@@ -24,6 +25,7 @@ export default defineEventHandler(
 
     await getTwoFactorService().reset(userId);
     logger.info('Two-factor reset by admin', { userId, by: admin.id });
+    recordAuthEvent(event, 'two_factor.reset', { userId, actorId: admin.id });
     return { success: true };
   }, 'Reset two-factor')
 );

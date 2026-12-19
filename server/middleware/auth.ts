@@ -1,6 +1,6 @@
 import { logger } from '../lib/logger';
 import { getClientIp } from '../utils/client-ip';
-import { checkSession } from '../utils/session-auth';
+import { checkSession, endInvalidSession } from '../utils/session-auth';
 
 // Public API routes that don't require authentication. Matched exactly
 // against the decoded request path (no prefix matching).
@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
 
   if (check.status !== 'ok') {
     if (check.status !== 'anonymous') {
-      await clearUserSession(event);
+      await endInvalidSession(event, check);
     }
 
     if (check.status === 'expired') {

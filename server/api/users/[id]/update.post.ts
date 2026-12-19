@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '~/server/utils/auth-audit';
 import { getUserService } from '~/server/service';
 import { requireAdminOrSelf } from '~/server/utils/require-admin';
 import { withErrorHandler } from '~/server/utils/error-handler';
@@ -70,10 +71,28 @@ export default defineEventHandler(
     try {
       if (Object.keys(updateData).length > 0) {
         await userService.updateUser(userId, updateData);
+        // Record which fields changed, and old/new values for login name and email
+        const changed: Record<string, unknown> = {};
+        if (name !== undefined && (name ?? null) !== existing.name) changed.name = true;
+        if (changesUsername) changed.username = { from: existing.username, to: username };
+        if (changesEmail) changed.email = { from: existing.email, to: email || null };
+        if (Object.keys(changed).length > 0) {
+          recordAuthEvent(event, 'user.updated', {
+            userId,
+            actorId: isSelf ? null : actor.id,
+            username: existing.username,
+            details: changed,
+          });
+        }
       }
       if (password) {
         await userService.setPassword(userId, password, { mustChangePassword: true });
         logger.info('Admin set user password', { userId, by: actor.id });
+        recordAuthEvent(event, 'password.set_by_admin', {
+          userId,
+          actorId: actor.id,
+          username: existing.username,
+        });
       }
     } catch (error: any) {
       if (error?.code === '23505') {

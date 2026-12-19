@@ -19,6 +19,9 @@ vi.stubGlobal('createError', (opts: { statusCode: number; message?: string }) =>
   Object.assign(new Error(opts.message), opts)
 );
 
+const recordAuthEvent = vi.fn();
+vi.mock('../../../server/utils/auth-audit', () => ({ recordAuthEvent }));
+
 vi.mock('../../../server/utils/db', () => ({
   useDB: () => ({
     selectFrom: () => ({
@@ -57,6 +60,7 @@ describe('auth middleware', () => {
     state.row = { ...validRow };
     clearUserSession.mockClear();
     setUserSession.mockClear();
+    recordAuthEvent.mockClear();
   });
 
   it('lets the session endpoint through without a session (logout, SSR)', async () => {
@@ -114,6 +118,27 @@ describe('auth middleware', () => {
       data: { code: 'SESSION_EXPIRED' },
     });
     expect(clearUserSession).toHaveBeenCalled();
+    expect(recordAuthEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      'session.expired',
+      expect.objectContaining({ userId: '7', details: { reason: 'idle' } })
+    );
+  });
+
+  it('records revoked sessions', async () => {
+    state.row = { ...validRow, session_version: 3 };
+    await expect(auth(event('/api/referrals'))).rejects.toMatchObject({ statusCode: 401 });
+    expect(recordAuthEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      'session.revoked',
+      expect.objectContaining({ userId: '7' })
+    );
+  });
+
+  it('records nothing for anonymous requests', async () => {
+    state.session = {};
+    await expect(auth(event('/api/referrals'))).rejects.toMatchObject({ statusCode: 401 });
+    expect(recordAuthEvent).not.toHaveBeenCalled();
   });
 
   it('clears a session past its maximum age even if active', async () => {

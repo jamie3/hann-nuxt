@@ -63,7 +63,7 @@ describe('PasswordResetService.resetPassword', () => {
   it('rejects a token that cannot be claimed', async () => {
     const ctx = setup();
     ctx.tokens.claim.mockResolvedValue(undefined);
-    await expect(ctx.service.resetPassword('bad', 'new-password-123')).resolves.toBe(false);
+    await expect(ctx.service.resetPassword('bad', 'new-password-123')).resolves.toBeNull();
     expect(ctx.userService.setPassword).not.toHaveBeenCalled();
   });
 
@@ -71,15 +71,18 @@ describe('PasswordResetService.resetPassword', () => {
     const ctx = setup();
     ctx.tokens.claim.mockResolvedValue({ user_id: 5 });
     ctx.users.findById.mockResolvedValue({ id: 5, disabled: true });
-    await expect(ctx.service.resetPassword('tok', 'new-password-123')).resolves.toBe(false);
+    await expect(ctx.service.resetPassword('tok', 'new-password-123')).resolves.toBeNull();
     expect(ctx.userService.setPassword).not.toHaveBeenCalled();
   });
 
   it('sets the password and invalidates the user’s other tokens', async () => {
     const ctx = setup();
     ctx.tokens.claim.mockResolvedValue({ user_id: 5 });
-    ctx.users.findById.mockResolvedValue({ id: 5, disabled: false });
-    await expect(ctx.service.resetPassword('tok', 'new-password-123')).resolves.toBe(true);
+    ctx.users.findById.mockResolvedValue({ id: 5, username: 'eve', disabled: false });
+    await expect(ctx.service.resetPassword('tok', 'new-password-123')).resolves.toEqual({
+      id: 5,
+      username: 'eve',
+    });
     expect(ctx.tokens.claim).toHaveBeenCalledWith(hashResetToken('tok'));
     expect(ctx.userService.setPassword).toHaveBeenCalledWith(5, 'new-password-123', {
       mustChangePassword: false,

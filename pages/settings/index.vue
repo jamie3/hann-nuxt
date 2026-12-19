@@ -1,6 +1,21 @@
 <template>
   <div class="container mx-auto px-4 py-8">
-    <h1 class="text-3xl font-bold text-gray-900 mb-6">Settings</h1>
+    <div class="flex justify-between items-center mb-6">
+      <h1 class="text-3xl font-bold text-gray-900">Settings</h1>
+      <div class="flex gap-4 text-sm">
+        <NuxtLink to="/settings/audit-log" class="text-blue-600 hover:text-blue-800">
+          Account audit log
+        </NuxtLink>
+        <button
+          type="button"
+          class="text-blue-600 hover:text-blue-800"
+          title="Everyone with an account, their roles, two-factor status and last login"
+          @click="exportAccessReview"
+        >
+          Export access review (CSV)
+        </button>
+      </div>
+    </div>
 
     <!-- Users Section -->
     <div class="bg-white shadow-sm rounded-lg p-6">
@@ -156,7 +171,15 @@
                 </div>
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
-                <div class="text-sm text-gray-900">
+                <div
+                  class="text-sm"
+                  :class="isInactive(user) ? 'text-amber-700 font-medium' : 'text-gray-900'"
+                  :title="
+                    isInactive(user)
+                      ? 'Not used in over 60 days. Accounts unused for 90 days are disabled automatically.'
+                      : undefined
+                  "
+                >
                   {{ user.last_login_at ? formatDate(user.last_login_at) : 'Never' }}
                 </div>
               </td>
@@ -343,6 +366,23 @@ const openUnlockModal = (user: User) => {
 // Handle user unlocked - refresh list
 const handleUserUnlocked = () => {
   getUsers();
+};
+
+// Accounts not used in a while: candidates for removal in an access review
+const INACTIVE_DAYS = 60;
+const isInactive = (user: Pick<User, 'disabled' | 'last_login_at' | 'created_at'>) => {
+  if (user.disabled) return false;
+  const last = user.last_login_at ?? user.created_at;
+  return !!last && Date.now() - new Date(last).getTime() > INACTIVE_DAYS * 86_400_000;
+};
+
+const { downloadAccessReview } = useAuditLog();
+const exportAccessReview = async () => {
+  try {
+    await downloadAccessReview();
+  } catch (error: any) {
+    alert(error.data?.message || 'Failed to export the access review.');
+  }
 };
 
 // Admin: turn off a user's two-factor (lost or replaced phone)

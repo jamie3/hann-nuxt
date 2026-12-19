@@ -1,4 +1,5 @@
 import { getTwoFactorService, getUserService } from '../../service';
+import { recordAuthEvent } from '../../utils/auth-audit';
 import { startLoginChallenge, startUserSession } from '../../utils/login-session';
 import { withErrorHandler } from '../../utils/error-handler';
 import { env } from '../../utils/env';
@@ -40,9 +41,22 @@ export default defineEventHandler(
     }
 
     const userService = getUserService();
-    const user = await userService.authenticateUser(username, password);
+    let user;
+    try {
+      user = await userService.authenticateUser(username, password);
+    } catch (error: any) {
+      // Right password, but the account is locked, disabled or inactive
+      if (error?.statusCode === 403) {
+        recordAuthEvent(event, 'login.blocked', {
+          username: String(username),
+          details: { reason: error.message },
+        });
+      }
+      throw error;
+    }
 
     if (!user) {
+      recordAuthEvent(event, 'login.failure', { username: String(username) });
       throw createError({
         statusCode: 401,
         message: 'Invalid username or password',
@@ -62,6 +76,11 @@ export default defineEventHandler(
 
     const roles = await startUserSession(event, user, user.sessionVersion);
     logger.info('User logged in', { userId: user.id, roles, twoFactor: false });
+    recordAuthEvent(event, 'login.success', {
+      userId: user.id,
+      username: user.username,
+      details: { twoFactor: false },
+    });
 
     return {
       success: true,

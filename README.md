@@ -118,6 +118,8 @@ Security-related environment variables:
 - `NUXT_PUBLIC_BASE_URL` — used to build password reset links in emails.
 - `NUXT_PUBLIC_SESSION_IDLE_MINUTES` — sign users out after this many minutes without
   activity (default `60`). Enforced on the server.
+- `DORMANT_ACCOUNT_DAYS` — disable accounts unused for this many days (default `90`; `0`
+  turns it off).
 - `TWO_FACTOR_GRACE_DAYS` — days users have to set up two-factor authentication after their
   first login without it (default `7`; `0` requires it immediately).
 - `NUXT_SESSION_MAX_AGE_HOURS` — sign users out this long after login, however active
@@ -182,6 +184,17 @@ value, then remove the old one.
 - A user who loses their phone logs in with a recovery code, or asks an admin to use
   **Reset 2FA** in Settings (admins can't reset their own). Resetting signs them out and
   they set it up again at their next login. Confirm who is asking before resetting.
+- **Account audit log** (Settings → Account audit log): logins and failed attempts,
+  lockouts, logouts, expired and revoked sessions, password and two-factor changes, and
+  admin changes to users (who did what, from which IP). It is append-only; the app never
+  edits or deletes entries.
+- **Inactive accounts**: accounts not used for `DORMANT_ACCOUNT_DAYS` (default 90) are
+  disabled, both by a check every 6 hours and when someone tries to log in. "Used" means
+  the latest of last login, account creation, and an admin re-enabling it. The last
+  active admin is never disabled. Settings highlights accounts unused for 60 days.
+- **Access review**: Settings → Export access review (CSV) lists every account with its
+  roles, status, two-factor and last login, for a periodic check that everyone listed
+  should still have access.
 
 Build and preview locally:
 

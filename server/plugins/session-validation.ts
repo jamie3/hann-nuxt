@@ -1,4 +1,4 @@
-import { checkSession } from '../utils/session-auth';
+import { checkSession, endInvalidSession } from '../utils/session-auth';
 
 /**
  * Validate the session whenever the app loads it (GET /api/_auth/session,
@@ -11,7 +11,7 @@ export default defineNitroPlugin(() => {
     const check = await checkSession(event);
 
     if (check.status !== 'ok') {
-      await clearUserSession(event);
+      await endInvalidSession(event, check);
       throw createError({ statusCode: 401, message: 'Session expired' });
     }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '../../utils/auth-audit';
 import { getPasswordResetService } from '../../service';
 import { withErrorHandler } from '../../utils/error-handler';
 import { rateLimit } from '../../utils/rate-limiter';
@@ -37,10 +38,12 @@ export default defineEventHandler(
     // doesn't force the user to request a new link.
     await assertPasswordNotBreached(newPassword);
 
-    if (!(await service.resetPassword(token, newPassword))) {
+    const user = await service.resetPassword(token, newPassword);
+    if (!user) {
       throw createError({ statusCode: 400, message: INVALID_LINK });
     }
 
+    recordAuthEvent(event, 'password.reset', { userId: user.id, username: user.username });
     return { success: true };
   }, 'Reset password')
 );

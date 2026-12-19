@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '~/server/utils/auth-audit';
 import { getUserService } from '~/server/service';
 import { requireAdmin } from '~/server/utils/require-admin';
 import { withErrorHandler } from '~/server/utils/error-handler';
@@ -28,6 +29,11 @@ export default defineEventHandler(
       const user = await getUserService().createUser(parsed.data, { mustChangePassword: true });
 
       logger.info('User created', { userId: user.id, by: admin.id });
+      recordAuthEvent(event, 'user.created', {
+        userId: user.id,
+        actorId: admin.id,
+        username: user.username,
+      });
 
       return {
         success: true,

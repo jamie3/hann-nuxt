@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3';
 import { useDB } from './db';
+import { recordAuthEvent } from './auth-audit';
 
 /**
  * Sessions are sealed cookies, so on their own they stay valid until they
@@ -148,4 +149,22 @@ export async function checkSession(event: H3Event): Promise<SessionCheck> {
 
   event.context.sessionCheck = result;
   return result;
+}
+
+/**
+ * Clear a session that failed the check, recording why it ended (expired or
+ * revoked). Anonymous requests have nothing to record.
+ */
+export async function endInvalidSession(event: H3Event, check: SessionCheck): Promise<void> {
+  if (check.status === 'expired' || check.status === 'revoked') {
+    const session = (await getUserSession(event)) as {
+      user?: { id?: string | number; username?: string };
+    };
+    recordAuthEvent(event, check.status === 'expired' ? 'session.expired' : 'session.revoked', {
+      userId: session.user?.id,
+      username: session.user?.username,
+      details: check.status === 'expired' ? { reason: check.reason } : undefined,
+    });
+  }
+  await clearUserSession(event);
 }

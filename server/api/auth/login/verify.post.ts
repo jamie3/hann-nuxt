@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '../../../utils/auth-audit';
 import { getTwoFactorService, getUserService } from '../../../service';
 import { withErrorHandler } from '../../../utils/error-handler';
 import { rateLimit } from '../../../utils/rate-limiter';
@@ -57,6 +58,11 @@ export default defineEventHandler(
     if (!result.ok) {
       const locked = await userService.recordFailedSecondFactor(row, now);
       logger.warn('Wrong two-factor code', { userId: row.id, locked });
+      recordAuthEvent(event, 'login.second_factor_failure', {
+        userId: row.id,
+        username: row.username,
+        details: { locked },
+      });
       if (locked) {
         await clearLoginChallenge(event);
         throw createError({
@@ -74,6 +80,18 @@ export default defineEventHandler(
     const user = (await userService.findUserById(String(row.id)))!;
     const roles = await startUserSession(event, user, row.session_version);
     logger.info('User logged in', { userId: row.id, roles, twoFactor: result.method });
+    recordAuthEvent(event, 'login.success', {
+      userId: row.id,
+      username: row.username,
+      details: { twoFactor: result.method },
+    });
+    if (result.method === 'recovery') {
+      recordAuthEvent(event, 'two_factor.recovery_code_used', {
+        userId: row.id,
+        username: row.username,
+        details: { remaining: result.recoveryCodesRemaining },
+      });
+    }
 
     return {
       success: true,
