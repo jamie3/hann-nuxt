@@ -41,7 +41,7 @@
     "mysql2": "^3.27.0",
     "nuxt": "^4.7.1",
     "nuxt-auth-utils": "^0.6.5",
-    "pdfkit": "^0.17.2",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "postmark": "^4.0.7",
     "vee-validate": "^4.15.1",
