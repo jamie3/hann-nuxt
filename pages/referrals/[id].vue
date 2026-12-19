@@ -240,10 +240,11 @@
                   Generate Email
                 </button>
 
-                <div class="border-t border-gray-100"></div>
+                <div v-if="isAdmin" class="border-t border-gray-100"></div>
 
-                <!-- Merge -->
+                <!-- Merge (admins only) -->
                 <button
+                  v-if="isAdmin"
                   @click="handleMenuAction(openMergeModal)"
                   class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2"
                 >
@@ -258,10 +259,11 @@
                   Merge Referral
                 </button>
 
-                <div class="border-t border-gray-100"></div>
+                <div v-if="isAdmin" class="border-t border-gray-100"></div>
 
-                <!-- Delete -->
+                <!-- Delete (admins only) -->
                 <button
+                  v-if="isAdmin"
                   @click="handleMenuAction(openDeleteModal)"
                   class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
                 >
@@ -382,7 +384,12 @@
             <button type="button" @click="activeTab = 'details'" :class="tabClass('details')">
               Details
             </button>
-            <button type="button" @click="activeTab = 'payment'" :class="tabClass('payment')">
+            <button
+              v-if="canBilling"
+              type="button"
+              @click="activeTab = 'payment'"
+              :class="tabClass('payment')"
+            >
               Payment
             </button>
             <button type="button" @click="activeTab = 'notes'" :class="tabClass('notes')">
@@ -545,7 +552,7 @@
         </div>
 
         <!-- Payment panel -->
-        <div v-show="activeTab === 'payment'" class="grid grid-cols-1 gap-6">
+        <div v-if="canBilling" v-show="activeTab === 'payment'" class="grid grid-cols-1 gap-6">
           <!-- Payment Information -->
           <div class="bg-white shadow-sm rounded-lg p-6">
             <div class="flex items-center justify-between mb-4">
@@ -853,6 +860,7 @@
                   </svg>
                 </button>
                 <button
+                  v-if="isAdmin"
                   @click="handleDelete(file.id)"
                   class="p-2 text-red-600 hover:text-red-800"
                   title="Delete"
@@ -1321,7 +1329,11 @@ type ReferralTab = 'details' | 'payment' | 'notes' | 'files' | 'emails';
 const TABS: ReferralTab[] = ['details', 'payment', 'notes', 'files', 'emails'];
 const router = useRouter();
 
-const isTab = (value: unknown): value is ReferralTab => TABS.includes(value as ReferralTab);
+const { isAdmin, canBilling } = usePermissions();
+
+// The payment tab is only for users with the billing role
+const isTab = (value: unknown): value is ReferralTab =>
+  TABS.includes(value as ReferralTab) && (value !== 'payment' || canBilling.value);
 
 const activeTab = ref<ReferralTab>(isTab(route.query.tab) ? route.query.tab : 'details');
 
@@ -1671,7 +1683,7 @@ const toggleAllNotes = () => {
 
 // Credit card functions
 const loadCreditCard = async () => {
-  if (!id) return;
+  if (!id || !canBilling.value) return;
 
   creditCardLoading.value = true;
   try {

@@ -1,3 +1,4 @@
+import { requireRole, BILLING_ROLE } from '~/server/utils/require-admin';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
@@ -20,6 +21,9 @@ const revealSchema = z.object({
  */
 export default defineEventHandler(
   withErrorHandler(async (event) => {
+    // Card data and payment links need the billing role
+    await requireRole(event, BILLING_ROLE);
+
     const userId = await requireSessionUserId(event);
 
     // Limit password guessing through this endpoint (per user + IP)

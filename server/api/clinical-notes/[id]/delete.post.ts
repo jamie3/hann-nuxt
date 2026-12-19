@@ -1,6 +1,10 @@
+import { requireAdmin } from '~/server/utils/require-admin';
 import { getClinicalNoteService } from '../../../service';
 
 export default defineEventHandler(async (event) => {
+  // Deleting and merging records is for admins only
+  await requireAdmin(event);
+
   const id = getRouterParam(event, 'id');
 
   if (!id) {

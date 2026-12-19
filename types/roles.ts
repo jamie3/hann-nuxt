@@ -7,7 +7,12 @@ export const ASSIGNABLE_ROLES = [
   {
     value: 'admin',
     label: 'Admin',
-    description: 'Manage users, roles and email templates',
+    description: 'Manage users and roles, delete and merge records, edit email templates',
+  },
+  {
+    value: 'billing',
+    label: 'Billing',
+    description: 'View and manage stored credit cards; send payment links',
   },
 ] as const;
 

@@ -1,3 +1,4 @@
+import { requireRole, BILLING_ROLE } from '~/server/utils/require-admin';
 import crypto from 'crypto';
 import { useDB } from '~/server/utils/db';
 import { logger } from '~/server/lib/logger';
@@ -11,6 +12,9 @@ const TOKEN_EXPIRY_DAYS = 7;
  * Share the resulting URL with the client so they can enter their credit card.
  */
 export default defineEventHandler(async (event) => {
+  // Card data and payment links need the billing role
+  await requireRole(event, BILLING_ROLE);
+
   try {
     const id = getRouterParam(event, 'id');
 

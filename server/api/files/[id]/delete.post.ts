@@ -1,6 +1,10 @@
+import { requireAdmin } from '~/server/utils/require-admin';
 import { getFileService } from '../../../service';
 
 export default defineEventHandler(async (event) => {
+  // Deleting and merging records is for admins only
+  await requireAdmin(event);
+
   const fileId = event.context.params?.id;
 
   if (!fileId) {

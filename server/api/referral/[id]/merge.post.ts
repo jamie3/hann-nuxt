@@ -1,3 +1,4 @@
+import { requireAdmin } from '~/server/utils/require-admin';
 import { defineEventHandler, readBody, createError } from 'h3';
 import { ReferralRepository } from '~/server/repository/referral-repository';
 import { FileRepository } from '~/server/repository/file-repository';
@@ -5,6 +6,9 @@ import { ReferralService } from '~/server/service/referral-service';
 import { useDB } from '~/server/utils/db';
 
 export default defineEventHandler(async (event) => {
+  // Deleting and merging records is for admins only
+  await requireAdmin(event);
+
   const id = event.context.params?.id;
 
   if (!id) {
