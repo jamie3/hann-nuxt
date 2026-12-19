@@ -10,6 +10,9 @@ import { PasswordResetTokenRepository } from '../repository/password-reset-token
 import { PasswordResetService } from './password-reset-service';
 import { emailService } from './email-service';
 import { assertPasswordNotBreached } from '../utils/breached-password';
+import { TwoFactorRepository } from '../repository/two-factor-repository';
+import { TwoFactorService } from './two-factor-service';
+import { encrypt, decrypt } from '../utils/encryption';
 
 // Service singletons
 let referralService: ReferralService | null = null;
@@ -75,4 +78,20 @@ export function getPasswordResetService(): PasswordResetService {
     );
   }
   return passwordResetService;
+}
+
+let twoFactorService: TwoFactorService | null = null;
+
+/** Two-factor authentication (authenticator app codes and recovery codes). */
+export function getTwoFactorService(): TwoFactorService {
+  if (!twoFactorService) {
+    const graceDays = Number(process.env.TWO_FACTOR_GRACE_DAYS);
+    twoFactorService = new TwoFactorService(new TwoFactorRepository(useDB()), {
+      encrypt,
+      decrypt,
+      notifier: { notify: (user, event) => emailService.sendSecurityNotice(user, event) },
+      graceDays: Number.isFinite(graceDays) && graceDays >= 0 ? graceDays : 7,
+    });
+  }
+  return twoFactorService;
 }

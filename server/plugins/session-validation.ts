@@ -16,8 +16,12 @@ export default defineNitroPlugin(() => {
     }
 
     if (session.user) {
-      (session.user as { mustChangePassword?: boolean }).mustChangePassword =
-        check.user.mustChangePassword;
+      const user = session.user as {
+        mustChangePassword?: boolean;
+        twoFactorSetupRequired?: boolean;
+      };
+      user.mustChangePassword = check.user.mustChangePassword;
+      user.twoFactorSetupRequired = check.user.twoFactorSetupRequired;
     }
   });
 });

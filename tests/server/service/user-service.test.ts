@@ -247,3 +247,60 @@ describe('UserService temporary lockouts and notifications', () => {
     expect(notifier.notify).not.toHaveBeenCalled();
   });
 });
+
+describe('UserService with two-factor on', () => {
+  let repo: Record<string, ReturnType<typeof vi.fn>>;
+  let service: UserService;
+  const enrolled = { totp_enabled_at: new Date('2026-06-01T00:00:00Z'), session_version: 2 };
+
+  beforeEach(() => {
+    repo = { findByUsername: vi.fn(), findById: vi.fn(), update: vi.fn() };
+    service = new UserService(repo as unknown as UserRepository);
+  });
+
+  it('accepts the password without completing the login', async () => {
+    repo.findByUsername.mockResolvedValue(makeRow({ ...enrolled, failed_login_attempts: 3 }));
+    await expect(service.authenticateUser('alice', PASSWORD)).resolves.toMatchObject({
+      twoFactorEnabled: true,
+    });
+    // Failed attempts must survive until the code is right, or re-entering the
+    // password would reset the count and allow unlimited code guesses
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('counts wrong codes towards the lockout', async () => {
+    const row = makeRow({ ...enrolled, failed_login_attempts: 4 });
+    repo.findById.mockResolvedValue({
+      ...row,
+      locked: true,
+      locked_until: new Date(Date.now() + 60_000),
+    });
+    await expect(service.recordFailedSecondFactor(row as never)).resolves.toBe(true);
+    expect(repo.update).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ locked: true, failed_login_attempts: 5 })
+    );
+  });
+
+  it('refuses the second step after the user was signed out everywhere', async () => {
+    repo.findById.mockResolvedValue(makeRow({ ...enrolled, session_version: 3 }));
+    await expect(service.getForSecondFactor(1, 2)).resolves.toBeNull();
+  });
+
+  it('refuses the second step for a locked or disabled account', async () => {
+    repo.findById.mockResolvedValue(makeRow({ ...enrolled, disabled: true }));
+    await expect(service.getForSecondFactor(1, 2)).rejects.toMatchObject({ statusCode: 403 });
+    repo.findById.mockResolvedValue(
+      makeRow({ ...enrolled, locked: true, locked_until: new Date(Date.now() + 60_000) })
+    );
+    await expect(service.getForSecondFactor(1, 2)).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('completes the login after the code, clearing failed attempts', async () => {
+    await service.completeLogin(1);
+    expect(repo.update).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ failed_login_attempts: 0, locked: false, locked_until: null })
+    );
+  });
+});

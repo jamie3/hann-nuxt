@@ -7,6 +7,18 @@ interface LoginCredentials {
 interface AuthResponse {
   success: boolean;
   message?: string;
+  // Password accepted; the code from the authenticator app is needed next
+  twoFactorRequired?: boolean;
+  mustChangePassword?: boolean;
+  // Present for users without two-factor: offer (or require) setting it up
+  twoFactorSetup?: { required: boolean; deadline: string | null };
+  // Present when a recovery code was used to log in
+  recoveryCodesRemaining?: number;
+}
+
+/** Only follow same-site paths after login (no open redirects). */
+function safeRedirect(path: string | undefined): string {
+  return path && path.startsWith('/') && !path.startsWith('//') ? path : '/';
 }
 
 export const useAuth = () => {
@@ -18,15 +30,15 @@ export const useAuth = () => {
     error.value = null;
 
     try {
-      await $fetch<AuthResponse>('/api/auth/login', {
+      const response = await $fetch<AuthResponse>('/api/auth/login', {
         method: 'POST',
         body: credentials,
       });
 
-      return { success: true };
+      return { success: true as const, response };
     } catch (err: any) {
       error.value = err.data?.message || 'Login failed. Please try again.';
-      return { success: false, error: error.value };
+      return { success: false as const, error: error.value };
     } finally {
       loading.value = false;
     }
@@ -90,19 +102,59 @@ export const useAuth = () => {
   const resetPassword = (token: string, newPassword: string) =>
     callAuthApi('/api/auth/reset-password', { token, newPassword });
 
+  /** After a complete login: load the session and go where the user should go next. */
+  const finishLogin = async (response: AuthResponse, redirectTo?: string) => {
+    await useUserSession().fetch();
+    const target = safeRedirect(redirectTo);
+
+    if (response.recoveryCodesRemaining !== undefined) {
+      // Logged in with a recovery code: point them at making new ones
+      await navigateTo({
+        path: '/profile',
+        query: { recoveryCodesRemaining: String(response.recoveryCodesRemaining) },
+      });
+    } else if (response.twoFactorSetup && !response.mustChangePassword) {
+      await navigateTo({ path: '/two-factor/setup', query: { redirect: target } });
+    } else {
+      // The route middleware sends users with a temporary password to change it
+      await navigateTo(target);
+    }
+  };
+
+  /**
+   * Log in with username and password. Returns twoFactorRequired when the
+   * user must now enter a code (see verifyLoginCode).
+   */
   const performLogin = async (credentials: LoginCredentials, redirectTo?: string) => {
     const result = await login(credentials);
+    if (!result.success) return result;
 
-    if (result.success) {
-      // Fetch the user session to update client-side state
-      const { fetch: fetchSession } = useUserSession();
-      await fetchSession();
-
-      // Redirect to the original URL or dashboard after successful login
-      await navigateTo(redirectTo || '/');
+    if (result.response.twoFactorRequired) {
+      return { success: true, twoFactorRequired: true };
     }
+    await finishLogin(result.response, redirectTo);
+    return { success: true, twoFactorRequired: false };
+  };
 
-    return result;
+  /** Second login step: a code from the authenticator app, or a recovery code. */
+  const verifyLoginCode = async (code: string, redirectTo?: string) => {
+    loading.value = true;
+    error.value = null;
+    try {
+      const response = await $fetch<AuthResponse>('/api/auth/login/verify', {
+        method: 'POST',
+        body: { code },
+      });
+      await finishLogin(response, redirectTo);
+      return { success: true, restart: false };
+    } catch (err: any) {
+      error.value = err.data?.message || 'Login failed. Please try again.';
+      // Timed out or locked: back to the password step
+      const restart = err.data?.data?.code === 'LOGIN_CHALLENGE_EXPIRED' || err.statusCode === 403;
+      return { success: false, restart };
+    } finally {
+      loading.value = false;
+    }
   };
 
   const performLogout = async () => {
@@ -128,6 +180,7 @@ export const useAuth = () => {
     checkResetToken,
     resetPassword,
     performLogin,
+    verifyLoginCode,
     performLogout,
   };
 };

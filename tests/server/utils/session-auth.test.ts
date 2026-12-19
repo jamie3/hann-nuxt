@@ -11,6 +11,8 @@ const row = {
   is_deleted: false,
   session_version: 3,
   must_change_password: false,
+  totp_enabled_at: null as Date | null,
+  two_factor_deadline: null as Date | null,
 };
 
 function session(overrides: { loggedInAt?: number; lastSeenAt?: number; version?: number } = {}) {
@@ -31,7 +33,7 @@ describe('evaluateSession', () => {
   it('accepts a recent session whose version matches', () => {
     expect(check(session())).toEqual({
       status: 'ok',
-      user: { id: 7, mustChangePassword: false },
+      user: { id: 7, mustChangePassword: false, twoFactorSetupRequired: false },
       touch: false,
     });
   });
@@ -95,5 +97,14 @@ describe('evaluateSession', () => {
     const short = { idleMs: MIN, maxAgeMs: 12 * 60 * MIN };
     const s = session({ lastSeenAt: NOW - 10_000 });
     expect(evaluateSession(s as never, row, NOW, short)).toMatchObject({ touch: true });
+  });
+
+  it('requires two-factor setup only once the deadline has passed', () => {
+    const before = { ...row, two_factor_deadline: new Date(NOW + MIN) };
+    const after = { ...row, two_factor_deadline: new Date(NOW - MIN) };
+    const enrolled = { ...after, totp_enabled_at: new Date(NOW - 60 * MIN) };
+    expect(check(session(), before)).toMatchObject({ user: { twoFactorSetupRequired: false } });
+    expect(check(session(), after)).toMatchObject({ user: { twoFactorSetupRequired: true } });
+    expect(check(session(), enrolled)).toMatchObject({ user: { twoFactorSetupRequired: false } });
   });
 });

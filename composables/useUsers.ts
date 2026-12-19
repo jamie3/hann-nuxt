@@ -36,6 +36,11 @@ export const useUsers = () => {
     await $fetch(`/api/users/${userId}/toggle-disabled`, { method: 'POST' });
   };
 
+  /** Admin: turn off a user's two-factor (lost phone); they set it up again at next login. */
+  const resetTwoFactor = async (userId: string) => {
+    await $fetch(`/api/users/${userId}/reset-2fa`, { method: 'POST' });
+  };
+
   return {
     users: readonly(users),
     loading: readonly(loading),
@@ -43,5 +48,6 @@ export const useUsers = () => {
     getUsers,
     setRoles,
     toggleDisabled,
+    resetTwoFactor,
   };
 };

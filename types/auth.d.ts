@@ -7,6 +7,8 @@ declare module '#auth-utils' {
     name: string | null;
     roles: string[];
     mustChangePassword?: boolean;
+    // Past the deadline to set up two-factor authentication
+    twoFactorSetupRequired?: boolean;
   }
 
   interface SecureSessionData {

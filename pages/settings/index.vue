@@ -179,7 +179,7 @@
                   class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800"
                   :title="
                     user.locked_until
-                      ? `Unlocks automatically at ${formatDate(user.locked_until)}`
+                      ? `Unlocks automatically at ${formatDateTime(user.locked_until)}`
                       : 'Locked until an admin unlocks it'
                   "
                 >
@@ -203,6 +203,13 @@
                   title="Using a temporary password"
                 >
                   Temp password
+                </span>
+                <span
+                  v-if="!user.two_factor_enabled"
+                  class="ml-1 px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-gray-100 text-gray-600"
+                  title="Two-factor authentication not set up yet"
+                >
+                  No 2FA
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
@@ -229,6 +236,14 @@
                     class="text-green-600 hover:text-green-900"
                   >
                     Unlock
+                  </button>
+                  <button
+                    v-if="user.two_factor_enabled && user.id !== currentUserId"
+                    @click="resetUserTwoFactor(user)"
+                    class="text-amber-600 hover:text-amber-900"
+                    title="For a lost or replaced phone"
+                  >
+                    Reset 2FA
                   </button>
                   <button @click="openEditModal(user)" class="text-blue-600 hover:text-blue-900">
                     Edit
@@ -289,7 +304,7 @@ const userToUnlock = ref<User | null>(null);
 const togglingUserId = ref<string | null>(null);
 
 // Use the useUsers composable
-const { users, loading, error, getUsers, toggleDisabled } = useUsers();
+const { users, loading, error, getUsers, toggleDisabled, resetTwoFactor } = useUsers();
 
 const { user: sessionUser } = useUserSession();
 const currentUserId = computed(() => sessionUser.value?.id);
@@ -328,6 +343,25 @@ const openUnlockModal = (user: User) => {
 // Handle user unlocked - refresh list
 const handleUserUnlocked = () => {
   getUsers();
+};
+
+// Admin: turn off a user's two-factor (lost or replaced phone)
+const resetUserTwoFactor = async (user: User) => {
+  if (
+    !confirm(
+      `Reset two-factor authentication for ${user.name || user.username}? ` +
+        'They will be signed out and must set it up again when they next log in. ' +
+        'Only do this after confirming who is asking (for example, in person or by phone).'
+    )
+  ) {
+    return;
+  }
+  try {
+    await resetTwoFactor(user.id);
+    await getUsers();
+  } catch (error: any) {
+    alert(error.data?.message || 'Failed to reset two-factor authentication.');
+  }
 };
 
 // Toggle user disabled status

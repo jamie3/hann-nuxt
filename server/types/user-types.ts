@@ -9,6 +9,7 @@ export interface User {
   // When a temporary lock ends; null for a lock that needs an admin to clear
   locked_until: string | null;
   disabled: boolean;
+  two_factor_enabled: boolean;
   failed_login_attempts: number;
   last_login_at: string | null;
   is_deleted: boolean;
