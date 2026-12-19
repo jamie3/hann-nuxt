@@ -139,7 +139,10 @@ describe('UserService password and access changes', () => {
     await service.setDisabled(1, true);
     expect(repo.updateAndRevokeSessions).toHaveBeenCalledWith(1, { disabled: true });
     await service.setDisabled(1, false);
-    expect(repo.update).toHaveBeenCalledWith(1, { disabled: false });
+    expect(repo.update).toHaveBeenCalledWith(1, {
+      disabled: false,
+      reactivated_at: expect.any(Date),
+    });
   });
 });
 
@@ -301,6 +304,109 @@ describe('UserService with two-factor on', () => {
     expect(repo.update).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ failed_login_attempts: 0, locked: false, locked_until: null })
+    );
+  });
+});
+
+describe('UserService inactive accounts', () => {
+  const DAY = 86_400_000;
+  const NOW = new Date('2026-12-18T12:00:00Z');
+  let repo: Record<string, ReturnType<typeof vi.fn>>;
+  let audit: ReturnType<typeof vi.fn>;
+  let service: UserService;
+
+  const daysAgo = (n: number) => new Date(NOW.getTime() - n * DAY);
+
+  beforeEach(() => {
+    repo = {
+      findByUsername: vi.fn(),
+      findAll: vi.fn(),
+      findRoles: vi.fn(async () => []),
+      countActiveWithRole: vi.fn(async () => 2),
+      update: vi.fn(),
+      updateAndRevokeSessions: vi.fn(),
+    };
+    audit = vi.fn();
+    service = new UserService(repo as unknown as UserRepository, {
+      audit,
+      dormantAfterDays: 90,
+    });
+  });
+
+  it('measures inactivity from the latest of login, re-enable and creation', () => {
+    const created = { created_at: daysAgo(400) };
+    expect(
+      service.isDormant(makeRow({ ...created, last_login_at: daysAgo(91) }) as never, NOW)
+    ).toBe(true);
+    expect(
+      service.isDormant(makeRow({ ...created, last_login_at: daysAgo(89) }) as never, NOW)
+    ).toBe(false);
+    expect(
+      service.isDormant(
+        makeRow({ ...created, last_login_at: daysAgo(200), reactivated_at: daysAgo(5) }) as never,
+        NOW
+      )
+    ).toBe(false);
+    // Never logged in: counts from creation
+    expect(service.isDormant(makeRow({ created_at: daysAgo(10) }) as never, NOW)).toBe(false);
+    expect(service.isDormant(makeRow({ created_at: daysAgo(100) }) as never, NOW)).toBe(true);
+  });
+
+  it('is off when dormantAfterDays is 0', () => {
+    const off = new UserService(repo as unknown as UserRepository, { dormantAfterDays: 0 });
+    expect(off.isDormant(makeRow({ created_at: daysAgo(1000) }) as never, NOW)).toBe(false);
+  });
+
+  it('disables inactive accounts, signs them out and records it', async () => {
+    repo.findAll.mockResolvedValue([
+      makeRow({ id: 1, username: 'old', created_at: daysAgo(300), last_login_at: daysAgo(120) }),
+      makeRow({ id: 2, username: 'recent', created_at: daysAgo(300), last_login_at: daysAgo(3) }),
+      makeRow({ id: 3, username: 'off', disabled: true, created_at: daysAgo(300) }),
+    ]);
+    await expect(service.disableDormantAccounts(NOW)).resolves.toEqual(['old']);
+    expect(repo.updateAndRevokeSessions).toHaveBeenCalledTimes(1);
+    expect(repo.updateAndRevokeSessions).toHaveBeenCalledWith(1, { disabled: true });
+    expect(audit).toHaveBeenCalledWith(
+      'account.auto_disabled',
+      expect.objectContaining({ userId: 1, username: 'old' })
+    );
+  });
+
+  it('never disables the last active admin', async () => {
+    repo.findAll.mockResolvedValue([makeRow({ id: 1, created_at: daysAgo(300) })]);
+    repo.findRoles.mockResolvedValue(['admin']);
+    repo.countActiveWithRole.mockResolvedValue(1);
+    await expect(service.disableDormantAccounts(NOW)).resolves.toEqual([]);
+    expect(repo.updateAndRevokeSessions).not.toHaveBeenCalled();
+  });
+
+  it('refuses login to an inactive account and disables it', async () => {
+    repo.findByUsername.mockResolvedValue(
+      makeRow({ created_at: new Date('2020-01-01'), last_login_at: new Date('2020-01-01') })
+    );
+    await expect(service.authenticateUser('alice', PASSWORD)).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining('over 90 days'),
+    });
+    expect(repo.updateAndRevokeSessions).toHaveBeenCalledWith(1, { disabled: true });
+  });
+
+  it('re-enabling restarts the inactivity clock', async () => {
+    await service.setDisabled(1, false);
+    expect(repo.update).toHaveBeenCalledWith(1, {
+      disabled: false,
+      reactivated_at: expect.any(Date),
+    });
+  });
+
+  it('records lockouts', async () => {
+    repo.findByUsername.mockResolvedValue(
+      makeRow({ failed_login_attempts: 4, created_at: daysAgo(1) })
+    );
+    await service.authenticateUser('alice', 'wrong');
+    expect(audit).toHaveBeenCalledWith(
+      'account.locked',
+      expect.objectContaining({ userId: 1, username: 'alice' })
     );
   });
 });

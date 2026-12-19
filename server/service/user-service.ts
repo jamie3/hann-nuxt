@@ -38,10 +38,34 @@ export interface SecurityNotifier {
   ): Promise<void>;
 }
 
+/** Audit events the service records itself (see server/utils/auth-audit.ts). */
+export type UserAuditHook = (
+  type: 'account.locked' | 'account.auto_disabled',
+  record: { userId: number; username: string; details?: Record<string, unknown> }
+) => void;
+
 export interface UserServiceOptions {
   notifier?: SecurityNotifier;
   // Rejects passwords known from breaches; skipped in unit tests
   checkPassword?: (password: string) => Promise<void>;
+  audit?: UserAuditHook;
+  // Disable accounts unused for this many days (0 = never)
+  dormantAfterDays?: number;
+}
+
+const ADMIN_ROLE = 'admin';
+const DAY_MS = 86_400_000;
+
+/** When an account was last used: last login, admin re-enable, or creation. */
+export function lastActivityAt(row: {
+  last_login_at?: Date | null;
+  reactivated_at?: Date | null;
+  created_at: Date;
+}): Date {
+  const times = [row.last_login_at, row.reactivated_at, row.created_at]
+    .filter((t): t is Date => t instanceof Date)
+    .map((t) => t.getTime());
+  return new Date(Math.max(...times));
 }
 
 /** Whether a row is locked right now (a temporary lock that has passed isn't). */
@@ -64,11 +88,59 @@ export class UserService {
   private userRepository: UserRepository;
   private notifier?: SecurityNotifier;
   private checkPassword: (password: string) => Promise<void>;
+  private audit: UserAuditHook;
+  private dormantAfterDays: number;
 
   constructor(userRepository: UserRepository, options: UserServiceOptions = {}) {
     this.userRepository = userRepository;
     this.notifier = options.notifier;
     this.checkPassword = options.checkPassword ?? (async () => {});
+    this.audit = options.audit ?? (() => {});
+    this.dormantAfterDays = options.dormantAfterDays ?? 0;
+  }
+
+  /** Whether an account has gone unused for longer than the dormancy limit. */
+  isDormant(row: UserRow, now: Date = new Date()): boolean {
+    if (this.dormantAfterDays <= 0) return false;
+    return now.getTime() - lastActivityAt(row).getTime() > this.dormantAfterDays * DAY_MS;
+  }
+
+  /**
+   * Disable a dormant account, unless it's the last active admin (disabling
+   * that would leave nobody able to re-enable anyone). Returns whether it was
+   * disabled.
+   */
+  private async disableIfDormant(row: UserRow, now: Date): Promise<boolean> {
+    if (row.disabled || row.is_deleted || !this.isDormant(row, now)) return false;
+
+    const roles = await this.userRepository.findRoles(row.id);
+    if (
+      roles.includes(ADMIN_ROLE) &&
+      (await this.userRepository.countActiveWithRole(ADMIN_ROLE)) <= 1
+    ) {
+      return false;
+    }
+
+    await this.userRepository.updateAndRevokeSessions(row.id, { disabled: true });
+    this.audit('account.auto_disabled', {
+      userId: row.id,
+      username: row.username,
+      details: {
+        lastActivityAt: lastActivityAt(row).toISOString(),
+        dormantAfterDays: this.dormantAfterDays,
+      },
+    });
+    return true;
+  }
+
+  /** Disable every account unused for longer than the dormancy limit. Returns their usernames. */
+  async disableDormantAccounts(now: Date = new Date()): Promise<string[]> {
+    if (this.dormantAfterDays <= 0) return [];
+    const disabled: string[] = [];
+    for (const row of await this.userRepository.findAll()) {
+      if (await this.disableIfDormant(row, now)) disabled.push(row.username);
+    }
+    return disabled;
   }
 
   /** Email the account owner about a security event, without waiting or failing. */
@@ -136,6 +208,15 @@ export class UserService {
 
     this.assertCanLogIn(userRow, now);
 
+    // Accounts nobody has used in a long time are a quiet way in: disable them
+    // when someone finally tries (the daily sweep normally gets there first).
+    if (await this.disableIfDormant(userRow, now)) {
+      throw httpError(
+        403,
+        `This account was disabled because it hasn't been used in over ${this.dormantAfterDays} days. Please contact an administrator.`
+      );
+    }
+
     const twoFactorEnabled = !!userRow.totp_enabled_at;
 
     // With two-factor on, the login isn't complete until the code is checked
@@ -172,6 +253,11 @@ export class UserService {
         locked_until: until,
       });
       this.notify(userRow, { kind: 'account-locked', until });
+      this.audit('account.locked', {
+        userId: userRow.id,
+        username: userRow.username,
+        details: { until: until.toISOString() },
+      });
     } else {
       await this.userRepository.update(userRow.id, {
         failed_login_attempts: attempts,
@@ -331,7 +417,8 @@ export class UserService {
     if (disabled) {
       await this.userRepository.updateAndRevokeSessions(userId, { disabled: true });
     } else {
-      await this.userRepository.update(userId, { disabled: false });
+      // Restart the inactivity clock so the account isn't disabled again at once
+      await this.userRepository.update(userId, { disabled: false, reactivated_at: new Date() });
     }
   }
 

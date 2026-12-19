@@ -69,17 +69,21 @@ export class PasswordResetService {
   }
 
   /** Use a token to set a new password. Returns false if the token is invalid. */
-  async resetPassword(token: string, newPassword: string): Promise<boolean> {
+  /** Set a new password with a reset token. Returns the user, or null if the token is no good. */
+  async resetPassword(
+    token: string,
+    newPassword: string
+  ): Promise<{ id: number; username: string } | null> {
     const row = await this.tokens.claim(hashResetToken(token));
-    if (!row) return false;
+    if (!row) return null;
 
     const user = await this.users.findById(row.user_id);
-    if (!user || user.disabled) return false;
+    if (!user || user.disabled) return null;
 
     await this.userService.setPassword(user.id, newPassword, { mustChangePassword: false });
     await this.tokens.invalidateForUser(user.id);
 
     logger.info('Password reset completed', { userId: user.id });
-    return true;
+    return { id: user.id, username: user.username };
   }
 }

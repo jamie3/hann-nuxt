@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '../../utils/auth-audit';
 import { getUserService } from '../../service';
 import { withErrorHandler } from '../../utils/error-handler';
 import { rateLimit } from '../../utils/rate-limiter';
@@ -45,6 +46,10 @@ export default defineEventHandler(
     });
 
     logger.info('User changed password', { userId, ip: getClientIp(event) });
+    recordAuthEvent(event, 'password.changed', {
+      userId,
+      username: session.user.username as string,
+    });
 
     return { success: true };
   }, 'Change password')

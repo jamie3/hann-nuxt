@@ -1,4 +1,5 @@
 import { getUserService } from '~/server/service';
+import { recordAuthEvent } from '~/server/utils/auth-audit';
 import { requireAdmin, ADMIN_ROLE } from '~/server/utils/require-admin';
 import { withErrorHandler } from '~/server/utils/error-handler';
 import { logger } from '~/server/lib/logger';
@@ -29,6 +30,11 @@ export default defineEventHandler(
 
     await userService.setDisabled(userId, disable);
     logger.info(disable ? 'User disabled' : 'User enabled', { userId, by: admin.id });
+    recordAuthEvent(event, disable ? 'user.disabled' : 'user.enabled', {
+      userId,
+      actorId: admin.id,
+      username: user.username,
+    });
 
     return {
       success: true,

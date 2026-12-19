@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '../../utils/auth-audit';
 import { getPasswordResetService } from '../../service';
 import { withErrorHandler } from '../../utils/error-handler';
 import { rateLimit } from '../../utils/rate-limiter';
@@ -31,6 +32,9 @@ export default defineEventHandler(
     }
 
     await requireTurnstile(parsed.data.turnstileToken);
+
+    // Recorded whether or not the address matches a user, to spot probing
+    recordAuthEvent(event, 'password.reset_requested', { details: { email: parsed.data.email } });
 
     const baseUrl = useRuntimeConfig(event).public.baseUrl;
     const ip = getClientIp(event);

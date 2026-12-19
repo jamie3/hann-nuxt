@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '../../../utils/auth-audit';
 import { getTwoFactorService } from '../../../service';
 import { withErrorHandler } from '../../../utils/error-handler';
 import { rateLimit } from '../../../utils/rate-limiter';
@@ -20,6 +21,10 @@ export default defineEventHandler(
     const userId = Number(session.user.id);
     const recoveryCodes = await getTwoFactorService().confirmSetup(userId, parsed.data.code);
     logger.info('Two-factor enabled', { userId });
+    recordAuthEvent(event, 'two_factor.enabled', {
+      userId,
+      username: session.user.username as string,
+    });
 
     // The session's copy of the flag is refreshed on the next session fetch;
     // clear it now so the client stops routing to setup.

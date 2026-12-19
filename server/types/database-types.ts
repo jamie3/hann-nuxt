@@ -26,6 +26,18 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AuthAuditLog {
+  actor_id: number | null;
+  created_at: Generated<Timestamp>;
+  details: Json | null;
+  event: string;
+  id: Generated<number>;
+  ip: string | null;
+  user_agent: string | null;
+  user_id: number | null;
+  username: string | null;
+}
+
 export interface ClinicalNote {
   author_id: number | null;
   content: string;
@@ -221,6 +233,7 @@ export interface User {
   name: string | null;
   password: string;
   public_id: Generated<string>;
+  reactivated_at: Timestamp | null;
   session_version: Generated<number>;
   totp_enabled_at: Timestamp | null;
   totp_last_step: number | null;
@@ -247,6 +260,7 @@ export interface UserRole {
 }
 
 export interface DB {
+  auth_audit_log: AuthAuditLog;
   clinical_note: ClinicalNote;
   credit_card: CreditCard;
   credit_card_access_log: CreditCardAccessLog;

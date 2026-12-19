@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordAuthEvent } from '../../../utils/auth-audit';
 import { getTwoFactorService } from '../../../service';
 import { withErrorHandler } from '../../../utils/error-handler';
 import { rateLimit } from '../../../utils/rate-limiter';
@@ -14,7 +15,10 @@ export default defineEventHandler(
 
     const parsed = bodySchema.safeParse(await readBody(event));
     if (!parsed.success) {
-      throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? 'Enter your password' });
+      throw createError({
+        statusCode: 400,
+        message: parsed.error.issues[0]?.message ?? 'Enter your password',
+      });
     }
 
     const userId = Number(session.user.id);
@@ -23,6 +27,10 @@ export default defineEventHandler(
       parsed.data.currentPassword
     );
     logger.info('Recovery codes regenerated', { userId });
+    recordAuthEvent(event, 'two_factor.recovery_codes_regenerated', {
+      userId,
+      username: session.user.username as string,
+    });
     return { success: true, recoveryCodes };
   }, 'Regenerate recovery codes')
 );

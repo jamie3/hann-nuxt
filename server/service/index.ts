@@ -10,9 +10,17 @@ import { PasswordResetTokenRepository } from '../repository/password-reset-token
 import { PasswordResetService } from './password-reset-service';
 import { emailService } from './email-service';
 import { assertPasswordNotBreached } from '../utils/breached-password';
+import { recordAuthEvent } from '../utils/auth-audit';
+
 import { TwoFactorRepository } from '../repository/two-factor-repository';
 import { TwoFactorService } from './two-factor-service';
 import { encrypt, decrypt } from '../utils/encryption';
+
+/** DORMANT_ACCOUNT_DAYS (default 90; 0 turns it off). */
+function dormantAfterDays(): number {
+  const days = Number(process.env.DORMANT_ACCOUNT_DAYS ?? 90);
+  return Number.isFinite(days) && days >= 0 ? days : 90;
+}
 
 // Service singletons
 let referralService: ReferralService | null = null;
@@ -39,6 +47,8 @@ export function getUserService(): UserService {
     userService = new UserService(userRepository, {
       notifier: { notify: (user, event) => emailService.sendSecurityNotice(user, event) },
       checkPassword: assertPasswordNotBreached,
+      audit: (type, record) => recordAuthEvent(null, type, record),
+      dormantAfterDays: dormantAfterDays(),
     });
   }
   return userService;
