@@ -12,6 +12,8 @@ declare module '#auth-utils' {
   interface SecureSessionData {
     // Must match user.session_version for the session to be valid
     sessionVersion: number;
+    // Last API activity (ms since epoch), for the server-side idle timeout
+    lastSeenAt?: number;
   }
 }
 

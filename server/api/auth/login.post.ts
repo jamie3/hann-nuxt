@@ -68,7 +68,7 @@ export default defineEventHandler(
         roles,
         mustChangePassword: user.must_change_password,
       },
-      secure: { sessionVersion: user.sessionVersion },
+      secure: { sessionVersion: user.sessionVersion, lastSeenAt: Date.now() },
       loggedInAt: Date.now(),
     });
 

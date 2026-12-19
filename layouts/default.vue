@@ -10,6 +10,6 @@
 <script setup lang="ts">
 // Layout without sidebar - navigation is in the navbar
 
-// Initialize idle timeout - automatically logout after 8 hours of inactivity
-useIdleTimeout(8 * 60 * 60 * 1000); // 8 hours
+// Log out after inactivity. Matches the server's idle timeout, which is what actually ends the session
+useIdleTimeout(Number(useRuntimeConfig().public.sessionIdleMinutes || 60) * 60 * 1000);
 </script>

@@ -3,6 +3,13 @@
     <div class="max-w-md w-full bg-white rounded-lg shadow-md p-8">
       <h2 class="text-2xl font-bold text-center mb-6 text-gray-800">Login</h2>
 
+      <div
+        v-if="sessionExpired"
+        class="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-md text-sm text-amber-800"
+      >
+        Your session expired. Please log in again.
+      </div>
+
       <form @submit="onSubmit" class="space-y-4">
         <div>
           <label for="username" class="block text-sm font-medium text-gray-700 mb-1">
@@ -106,7 +113,13 @@ const errorMessage = computed(() => authError.value);
 
 // Get redirect parameter from query string
 const route = useRoute();
-const redirectTo = computed(() => (route.query.redirect as string) || '/');
+// Only same-site paths (no open redirects to other sites)
+const redirectTo = computed(() => {
+  const r = route.query.redirect;
+  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : '/';
+});
+
+const sessionExpired = computed(() => route.query.expired === '1');
 
 // Handle form submission
 const onSubmit = handleSubmit(async (values) => {

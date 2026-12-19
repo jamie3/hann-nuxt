@@ -2,9 +2,9 @@ import { useIdle } from '@vueuse/core';
 
 /**
  * Composable to handle automatic logout after period of inactivity
- * @param timeoutMs - Idle timeout in milliseconds (default: 8 hours)
+ * @param timeoutMs - Idle timeout in milliseconds (default: 1 hour)
  */
-export const useIdleTimeout = (timeoutMs: number = 8 * 60 * 60 * 1000) => {
+export const useIdleTimeout = (timeoutMs: number = 60 * 60 * 1000) => {
   const { loggedIn, clear } = useUserSession();
   const router = useRouter();
 
