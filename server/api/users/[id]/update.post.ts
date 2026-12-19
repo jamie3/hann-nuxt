@@ -4,6 +4,7 @@ import { requireAdminOrSelf } from '~/server/utils/require-admin';
 import { withErrorHandler } from '~/server/utils/error-handler';
 import { logger } from '~/server/lib/logger';
 import { passwordSchema } from '~/utils/passwordPolicy';
+import { rateLimit } from '~/server/utils/rate-limiter';
 
 const bodySchema = z.object({
   name: z.string().trim().max(255).nullable().optional(),
@@ -11,10 +12,14 @@ const bodySchema = z.object({
   email: z.email('Invalid email address').max(255).nullable().optional().or(z.literal('')),
   // Admin setting another user's password; they must change it at next login
   password: passwordSchema.optional().or(z.literal('')),
+  // Required when changing your own username or email
+  currentPassword: z.string().optional(),
 });
 
 export default defineEventHandler(
   withErrorHandler(async (event) => {
+    rateLimit(event, { max: 20, windowMs: 15 * 60_000, keyPrefix: 'user-update' });
+
     const userId = getRouterParam(event, 'id') ?? '';
     // Users may edit their own profile; editing anyone else requires admin.
     const actor = await requireAdminOrSelf(event, userId);
@@ -24,7 +29,7 @@ export default defineEventHandler(
     if (!parsed.success) {
       throw createError({ statusCode: 400, message: parsed.error.issues[0].message });
     }
-    const { name, username, email, password } = parsed.data;
+    const { name, username, email, password, currentPassword } = parsed.data;
 
     if (password && isSelf) {
       // Changing your own password must go through change-password, which
@@ -36,6 +41,27 @@ export default defineEventHandler(
     }
 
     const userService = getUserService();
+    const existing = await userService.findUserById(userId);
+    if (!existing) {
+      throw createError({ statusCode: 404, message: 'User not found' });
+    }
+
+    // Changing your own login name or email (where password reset links go)
+    // needs your password, so a briefly unattended session can't be used to
+    // take the account over.
+    const changesUsername = username !== undefined && username !== existing.username;
+    const changesEmail =
+      email !== undefined && (email || null)?.toLowerCase() !== existing.email?.toLowerCase();
+    if (isSelf && (changesUsername || changesEmail)) {
+      if (!currentPassword || !(await userService.verifyPassword(userId, currentPassword))) {
+        throw createError({
+          statusCode: 400,
+          message: 'Enter your current password to change your username or email',
+          data: { code: 'CURRENT_PASSWORD_REQUIRED' },
+        });
+      }
+    }
+
     const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name;
     if (username !== undefined) updateData.username = username;

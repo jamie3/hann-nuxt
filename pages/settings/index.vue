@@ -177,6 +177,11 @@
                 <span
                   v-if="user.locked"
                   class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800"
+                  :title="
+                    user.locked_until
+                      ? `Unlocks automatically at ${formatDate(user.locked_until)}`
+                      : 'Locked until an admin unlocks it'
+                  "
                 >
                   Locked
                 </span>

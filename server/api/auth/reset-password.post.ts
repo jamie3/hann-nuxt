@@ -3,6 +3,7 @@ import { getPasswordResetService } from '../../service';
 import { withErrorHandler } from '../../utils/error-handler';
 import { rateLimit } from '../../utils/rate-limiter';
 import { passwordSchema } from '~/utils/passwordPolicy';
+import { assertPasswordNotBreached } from '../../utils/breached-password';
 
 const bodySchema = z.object({
   token: z.string().min(1).max(200),
@@ -31,6 +32,10 @@ export default defineEventHandler(
       }
       return { success: true, valid: true };
     }
+
+    // Check before using up the single-use token, so a rejected password
+    // doesn't force the user to request a new link.
+    await assertPasswordNotBreached(newPassword);
 
     if (!(await service.resetPassword(token, newPassword))) {
       throw createError({ statusCode: 400, message: INVALID_LINK });

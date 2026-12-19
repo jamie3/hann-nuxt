@@ -1,5 +1,4 @@
-import { UserRepository } from '../../repository/user-repository';
-import { UserService } from '../../service/user-service';
+import { getUserService } from '../../service';
 import { withErrorHandler } from '../../utils/error-handler';
 import { env } from '../../utils/env';
 import { rateLimit } from '../../utils/rate-limiter';
@@ -39,9 +38,7 @@ export default defineEventHandler(
       }
     }
 
-    const db = useDB();
-    const userRepository = new UserRepository(db);
-    const userService = new UserService(userRepository);
+    const userService = getUserService();
 
     // Authenticate user
     const user = await userService.authenticateUser(username, password);
