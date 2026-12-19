@@ -71,9 +71,17 @@ export function decrypt(encryptedText: string): string {
   const authTag = Buffer.from(parts[2], 'base64');
   const encrypted = parts[3];
 
+  // Require the full 16-byte GCM tag: without authTagLength, Node accepts a
+  // truncated tag, which makes forging a ciphertext that still decrypts easier.
+  if (authTag.length !== AUTH_TAG_LENGTH) {
+    throw new Error('Invalid encrypted data format');
+  }
+
   const key = deriveKey(salt);
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
   decipher.setAuthTag(authTag);
 
   let decrypted = decipher.update(encrypted, 'base64', 'utf8');
