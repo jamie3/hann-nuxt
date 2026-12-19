@@ -43,7 +43,7 @@
     "nuxt-auth-utils": "^0.6.5",
     "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
-    "postmark": "^4.0.7",
+    "postmark": "^5.1.1",
     "vee-validate": "^4.15.1",
     "vue": "^3.5.48",
     "vue-router": "^4.6.5",
