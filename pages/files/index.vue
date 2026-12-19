@@ -123,6 +123,7 @@
                 Download
               </button>
               <button
+                v-if="isAdmin"
                 @click="handleDelete(file.id)"
                 class="text-red-600 hover:text-red-900"
                 title="Delete"
@@ -242,6 +243,8 @@ definePageMeta({
 });
 
 const { downloadFile, formatFileSize, deleteFile } = useFiles();
+// Deleting files is for admins only (the server enforces it)
+const { isAdmin } = usePermissions();
 
 // Use the file list composable
 const { files: filesList, loading, error, getFiles } = useFileList();

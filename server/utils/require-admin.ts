@@ -3,6 +3,8 @@ import { useDB } from './db';
 import { logger } from '../lib/logger';
 
 export const ADMIN_ROLE = 'admin';
+// Stored credit cards and payment links
+export const BILLING_ROLE = 'billing';
 
 /**
  * Check whether a user has a given role.
@@ -20,12 +22,13 @@ export async function userHasRole(userId: number, role: string): Promise<boolean
 }
 
 /**
- * Ensure the current session belongs to an authenticated admin user.
+ * Ensure the current session belongs to a signed-in user holding `role`.
  *
- * Throws 401 if there is no session and 403 if the user is not an admin.
- * Returns the session user on success.
+ * Throws 401 if there is no session and 403 if the user lacks the role.
+ * Returns the session user on success. Roles are checked against the
+ * database on every call, so revoking one takes effect immediately.
  */
-export async function requireAdmin(event: H3Event) {
+export async function requireRole(event: H3Event, role: string) {
   const session = await getUserSession(event);
 
   if (!session || !session.user) {
@@ -35,14 +38,9 @@ export async function requireAdmin(event: H3Event) {
     });
   }
 
-  const userId = (session.user as { id: number }).id;
-  const isAdmin = await userHasRole(userId, ADMIN_ROLE);
-
-  if (!isAdmin) {
-    logger.warn('Forbidden admin access attempt', {
-      userId,
-      url: event.node.req.url,
-    });
+  const userId = Number(session.user.id);
+  if (!(await userHasRole(userId, role))) {
+    logger.warn('Forbidden access attempt', { userId, role, url: event.node.req.url });
 
     throw createError({
       statusCode: 403,
@@ -51,6 +49,16 @@ export async function requireAdmin(event: H3Event) {
   }
 
   return session.user;
+}
+
+/**
+ * Ensure the current session belongs to an authenticated admin user.
+ *
+ * Throws 401 if there is no session and 403 if the user is not an admin.
+ * Returns the session user on success.
+ */
+export async function requireAdmin(event: H3Event) {
+  return await requireRole(event, ADMIN_ROLE);
 }
 
 /**

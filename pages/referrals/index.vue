@@ -253,6 +253,7 @@
             }}
           </button>
           <button
+            v-if="isAdmin"
             @click="handleBulkDelete"
             :disabled="isBulkActionProcessing"
             class="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-md hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
@@ -1019,6 +1020,8 @@ const {
 
 // Use the referral composable for bulk actions
 const { closeReferral, archiveReferral, deleteReferral } = useReferral();
+// Deleting referrals is for admins only (the server enforces it)
+const { isAdmin } = usePermissions();
 
 // Filter state — persisted to URL query params and localStorage
 const {

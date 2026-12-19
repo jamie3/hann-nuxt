@@ -162,8 +162,16 @@ value, then remove the old one.
   everywhere. Each session stores the user's `session_version`, which is checked on every
   API request. Deploying migration 028 signs everyone out once.
 - Roles are granted from Settings → Edit user. The available roles are listed in
-  `types/roles.ts`. An admin can't remove their own admin role or disable themselves, and
+  `types/roles.ts`:
+  - **admin**: manage users and roles, delete referrals, files and clinical notes, merge
+    referrals, edit email templates, view the audit log.
+  - **billing**: view, reveal, save and delete stored credit cards; create and send
+    payment links. Migration 032 gives it once to every active user so nobody loses
+    access on deploy; remove it from people who don't handle payments.
+
+  Everyone else can work with referrals, clinical notes, files and emails. An admin can't remove their own admin role or disable themselves, and
   the last active admin can't be removed or disabled.
+
 - Five wrong passwords in a row lock an account for 15 minutes, after which it unlocks by
   itself (admins can unlock it sooner from Settings). Locks made before migration 029
   stay until an admin clears them.

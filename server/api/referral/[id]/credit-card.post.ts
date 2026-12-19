@@ -1,3 +1,4 @@
+import { requireRole, BILLING_ROLE } from '~/server/utils/require-admin';
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
 import { useDB } from '~/server/utils/db';
 import { encrypt } from '~/server/utils/encryption';
@@ -18,6 +19,9 @@ const creditCardSchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
+  // Card data and payment links need the billing role
+  await requireRole(event, BILLING_ROLE);
+
   try {
     const id = getRouterParam(event, 'id');
 

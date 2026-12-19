@@ -1,3 +1,4 @@
+import { requireRole, BILLING_ROLE } from '~/server/utils/require-admin';
 import { CreditCardRepository } from '~/server/repository/credit-card-repository';
 import { useDB } from '~/server/utils/db';
 import { decrypt, maskCardNumber } from '~/server/utils/encryption';
@@ -10,6 +11,9 @@ import { withErrorHandler } from '~/server/utils/error-handler';
  */
 export default defineEventHandler(
   withErrorHandler(async (event) => {
+    // Card data and payment links need the billing role
+    await requireRole(event, BILLING_ROLE);
+
     const id = getRouterParam(event, 'id');
 
     if (!id) {

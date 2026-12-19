@@ -5,6 +5,7 @@ import { encrypt } from '../../../server/utils/encryption';
 // ---- Nitro auto-import stubs -------------------------------------------------
 const state = {
   sessionUserId: 7 as number | null,
+  hasBilling: true,
   body: {} as unknown,
   routerId: '42',
 };
@@ -52,6 +53,20 @@ vi.mock('~/server/repository/credit-card-repository', () => ({
   },
 }));
 
+// Role check: 401 without a session, 403 without the billing role
+vi.mock('~/server/utils/require-admin', () => ({
+  BILLING_ROLE: 'billing',
+  requireRole: async (_event: unknown, role: string) => {
+    if (state.sessionUserId === null) {
+      throw Object.assign(new Error('Not logged in'), { statusCode: 401 });
+    }
+    if (role === 'billing' && !state.hasBilling) {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    }
+    return { id: String(state.sessionUserId) };
+  },
+}));
+
 const auditCreate = vi.fn();
 vi.mock('../../../server/repository/credit-card-access-log-repository', () => ({
   CreditCardAccessLogRepository: class {
@@ -84,6 +99,14 @@ describe('POST /api/referral/:id/credit-card/reveal', () => {
     auditCreate.mockReset();
     auditCreate.mockResolvedValue({});
     state.sessionUserId = 7;
+    state.hasBilling = true;
+  });
+
+  it('requires the billing role, and logs nothing without it', async () => {
+    state.hasBilling = false;
+    state.body = { password: PASSWORD };
+    await expect(reveal(fakeEvent())).rejects.toMatchObject({ statusCode: 403 });
+    expect(auditCreate).not.toHaveBeenCalled();
   });
 
   it('rejects a wrong password and logs the denied attempt', async () => {
@@ -129,6 +152,16 @@ describe('POST /api/referral/:id/credit-card/reveal', () => {
 });
 
 describe('GET /api/referral/:id/credit-card', () => {
+  beforeEach(() => {
+    state.sessionUserId = 7;
+    state.hasBilling = true;
+  });
+
+  it('requires the billing role', async () => {
+    state.hasBilling = false;
+    await expect(getMasked(fakeEvent())).rejects.toMatchObject({ statusCode: 403 });
+  });
+
   it('returns only masked card data', async () => {
     const result: any = await getMasked(fakeEvent());
     expect(result.creditCard.card_number_masked).toBe('**** **** **** 1111');
