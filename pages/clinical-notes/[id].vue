@@ -122,14 +122,14 @@
     <!-- Edit Modal -->
     <EditClinicalNoteModal
       v-model="showEditModal"
-      :clinicalNote="clinicalNote"
+      :clinical-note="clinicalNote"
       @updated="handleNoteUpdated"
     />
 
     <!-- Delete Confirmation Modal -->
     <DeleteClinicalNoteModal
       v-model="showDeleteModal"
-      :clinicalNoteId="id"
+      :clinical-note-id="id"
       @deleted="handleNoteDeleted"
     />
   </div>

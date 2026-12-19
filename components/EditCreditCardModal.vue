@@ -147,7 +147,7 @@ watch(
 const formatCardNumber = (event: Event) => {
   const input = event.target as HTMLInputElement;
   // Remove all non-digit characters
-  let value = input.value.replace(/\D/g, '');
+  const value = input.value.replace(/\D/g, '');
 
   // Add spaces every 4 digits
   const parts = value.match(/.{1,4}/g);

@@ -1,10 +1,9 @@
 import { Kysely, PostgresDialect } from 'kysely';
 import { Migrator, FileMigrationProvider } from 'kysely/migration';
 import { Pool } from 'pg';
-import { promises as fs } from 'fs';
+import { promises as fs, readFileSync } from 'fs';
 import path from 'path';
 import { config } from 'dotenv';
-import { readFileSync } from 'fs';
 
 // Parse command line arguments
 const args = process.argv.slice(2);

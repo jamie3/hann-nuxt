@@ -2,7 +2,7 @@ import { ReferralEmailRepository } from '~/server/repository/referral-email-repo
 import { useDB } from '~/server/utils/db';
 import { logger } from '~/server/lib/logger';
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async () => {
   try {
     const db = useDB();
     const emailRepository = new ReferralEmailRepository(db);

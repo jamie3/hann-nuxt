@@ -1,6 +1,6 @@
 import { BaseRepository } from './base-repository';
 import type { DB } from '../types/database-types';
-import { Selectable, Insertable, Updateable } from 'kysely';
+import type { Selectable, Insertable, Updateable } from 'kysely';
 
 export interface ReferralRow extends Selectable<DB['referral']> {}
 export interface ReferralInsert extends Insertable<DB['referral']> {}

@@ -1,6 +1,6 @@
-import { Kysely, PostgresDialect, Generated } from 'kysely';
+import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
-import { DB } from '../types/database-types';
+import type { DB } from '../types/database-types';
 
 let db: Kysely<DB> | null = null;
 

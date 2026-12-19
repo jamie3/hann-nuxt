@@ -1,5 +1,4 @@
-import { UserRepository } from '../repository/user-repository';
-import type { UserRow } from '../repository/user-repository';
+import type { UserRepository, UserRow } from '../repository/user-repository';
 import type { User, NewUser } from '../types/user-types';
 import bcrypt from 'bcrypt';
 

@@ -1,4 +1,4 @@
-import { Kysely } from 'kysely';
+import type { Kysely } from 'kysely';
 import { dropUpdatedAtTrigger, dropUpdatedAtFunction } from '../helpers/triggers';
 
 export async function up(db: Kysely<any>): Promise<void> {

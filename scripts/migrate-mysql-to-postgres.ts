@@ -127,7 +127,7 @@ function getPostgresDB(): Kysely<DB> {
           ca: caCert,
         };
         console.log('✅ Using SSL certificate for PostgreSQL connection\n');
-      } catch (error) {
+      } catch {
         console.warn('⚠️  Failed to load CA certificate, proceeding without SSL');
       }
     }
@@ -185,7 +185,7 @@ async function migrateReferrals(): Promise<void> {
 
   let insertedCount = 0;
   let updatedCount = 0;
-  let skippedCount = 0;
+  const skippedCount = 0;
   let errorCount = 0;
 
   try {
@@ -228,10 +228,7 @@ async function migrateReferrals(): Promise<void> {
         referrer_prefers_contact: false,
         referral_type: (client.referral_type?.toLowerCase() || 'self') as 'self' | 'professional',
         status: determineStatus(client.closed, client.archived, openedAt, closedAt, archivedAt) as
-          | 'new'
-          | 'open'
-          | 'closed'
-          | 'archived',
+          'new' | 'open' | 'closed' | 'archived',
         opened_at: openedAt,
         closed_at: closedAt,
         archived_at: archivedAt,
@@ -250,7 +247,6 @@ async function migrateReferrals(): Promise<void> {
           .executeTakeFirst();
 
         let referralId: number;
-        let wasUpdated = false;
 
         if (existing) {
           // Update existing record (NO DELETION - only updates fields)
@@ -276,7 +272,6 @@ async function migrateReferrals(): Promise<void> {
             .execute();
 
           referralId = existing.id;
-          wasUpdated = true;
           updatedCount++;
         } else {
           // Insert new record (NO DELETION - only creates new records)

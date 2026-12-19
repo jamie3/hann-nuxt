@@ -34,8 +34,8 @@
         <div class="mb-6">
           <h1 class="text-2xl font-bold text-gray-900">Payment Information</h1>
           <p class="mt-1 text-gray-600">
-            Hello, <span class="font-medium">{{ referralName }}</span
-            >. Please enter your credit card details below.
+            Hello, <span class="font-medium">{{ referralName }}</span>. Please enter your credit
+            card details below.
           </p>
           <p class="mt-1 text-xs text-gray-400">This link expires on {{ expiresAtFormatted }}.</p>
         </div>

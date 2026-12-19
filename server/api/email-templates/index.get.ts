@@ -8,7 +8,7 @@ import { withErrorHandler } from '~/server/utils/error-handler';
  * generating an email; creating/editing/deleting remains admin-only.
  */
 export default defineEventHandler(
-  withErrorHandler(async (event) => {
+  withErrorHandler(async () => {
     const db = useDB();
     const repo = new EmailTemplateRepository(db);
     const templates = await repo.findAllTemplates();

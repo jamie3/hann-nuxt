@@ -21,7 +21,7 @@ try {
     env: process.env,
   });
   console.log('\n✅ Types generated successfully!');
-} catch (error) {
+} catch {
   console.error('\n❌ Failed to generate types');
   process.exit(1);
 }

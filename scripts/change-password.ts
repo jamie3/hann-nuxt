@@ -1,11 +1,10 @@
 import bcrypt from 'bcrypt';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
 import { config } from 'dotenv';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import * as readline from 'readline';
-import { sql } from 'kysely';
 import { passwordSchema } from '../utils/passwordPolicy';
 import type { DB } from '../server/types/database-types';
 

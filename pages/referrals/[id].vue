@@ -983,14 +983,14 @@
     <!-- Delete Modal -->
     <DeleteReferralModal
       v-model="showDeleteModal"
-      :referralId="id"
+      :referral-id="id"
       @deleted="handleReferralDeleted"
     />
 
     <!-- New Clinical Note Modal -->
     <NewClinicalNoteModal
       v-model="showNewNoteModal"
-      :referralId="id"
+      :referral-id="id"
       @created="handleNoteCreated"
     />
 
@@ -1008,21 +1008,21 @@
     <!-- Edit Credit Card Modal -->
     <EditCreditCardModal
       v-model="showEditCardModal"
-      :referralId="id"
-      :existingCard="revealedCard ? { ...creditCard, ...revealedCard } : creditCard"
+      :referral-id="id"
+      :existing-card="revealedCard ? { ...creditCard, ...revealedCard } : creditCard"
       @saved="handleCreditCardSaved"
     />
 
     <!-- Delete Credit Card Modal -->
     <RevealCreditCardModal
       v-model="showRevealCardModal"
-      :referralId="id"
+      :referral-id="id"
       @revealed="handleCardRevealed"
     />
 
     <DeleteCreditCardModal
       v-model="showDeleteCardModal"
-      :referralId="id"
+      :referral-id="id"
       @deleted="handleCreditCardDeleted"
     />
 
@@ -1036,7 +1036,7 @@
     <!-- Merge Referral Modal -->
     <MergeReferralModal
       v-model="showMergeModal"
-      :currentReferral="referral"
+      :current-referral="referral"
       @merged="handleReferralMerged"
     />
 
@@ -1238,7 +1238,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate, formatDateTimeFull } from '~/utils/dateTimeUtils';
+import { formatDate } from '~/utils/dateTimeUtils';
 import type { RevealedCreditCard } from '~/composables/useCreditCard';
 
 definePageMeta({

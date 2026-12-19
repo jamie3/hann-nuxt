@@ -149,7 +149,7 @@ const handleSubmit = async () => {
   error.value = null;
 
   try {
-    const response = await $fetch('/api/clinical-notes/create', {
+    await $fetch('/api/clinical-notes/create', {
       method: 'POST',
       body: {
         referralId: form.value.referralId,

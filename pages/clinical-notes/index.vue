@@ -276,7 +276,6 @@ const {
   error,
   total,
   currentPage: composablePage,
-  limit: composableLimit,
   getClinicalNotes,
 } = useClinicalNotes();
 
@@ -360,7 +359,7 @@ const displayedPages = computed(() => {
   const pages = [];
   const maxPagesToShow = 5;
   let startPage = Math.max(1, currentPage.value - Math.floor(maxPagesToShow / 2));
-  let endPage = Math.min(totalPages.value, startPage + maxPagesToShow - 1);
+  const endPage = Math.min(totalPages.value, startPage + maxPagesToShow - 1);
 
   // Adjust start if we're near the end
   if (endPage - startPage < maxPagesToShow - 1) {

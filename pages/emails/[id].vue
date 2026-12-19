@@ -158,8 +158,6 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '~/utils/dateTimeUtils';
-
 definePageMeta({
   layout: 'default',
 });
